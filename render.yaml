@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: tri-pong
+    runtime: static
+    branch: main
+    buildCommand: mkdir -p public && cp tri-pong.html public/index.html
+    staticPublishPath: ./public
+    autoDeployTrigger: commit

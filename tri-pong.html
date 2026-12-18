@@ -1,0 +1,398 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>三角乒乓 · TRI PONG</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;background:#090c22;color:white;font-family:Arial,sans-serif}
+canvas{position:fixed;width:100%;height:100%;inset:0}
+header,footer,#msg{position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;text-align:center}
+header{top:max(16px,env(safe-area-inset-top));width:min(92%,580px)}
+h1{font:italic 1000 20px Arial;margin:0 0 12px;letter-spacing:1px}em{color:#acff53}small{font:700 11px Arial;letter-spacing:2px;color:#c4c8e5;margin-left:10px}
+section{display:flex;gap:7px}
+section div{flex:1;background:#0d112acc;border:1px solid #ffffff26;border-bottom:3px solid currentColor;border-radius:9px;display:flex;align-items:center;justify-content:space-around;padding:5px;font-size:13px;font-weight:bold}
+b{color:white;font:italic 900 25px Arial}
+#msg{top:25%;font:bold italic clamp(20px,4vmin,32px) Arial;white-space:nowrap;text-shadow:0 2px 6px #080924,0 0 20px #091030}
+footer{display:flex;align-items:center;justify-content:center;width:min(86%,740px);bottom:max(5%,env(safe-area-inset-bottom));}
+#pad{margin:auto;color:#effffc;background:#090f28cc;border-radius:40px;border:1px solid #b8ff6088;padding:10px 19px;font-size:14px;letter-spacing:2px}
+canvas{cursor:crosshair}
+@media(orientation:landscape) and (max-height:600px){header{top:6px;width:49%}h1{display:none}section div{padding:1px}#msg{top:17%}footer{width:89%;bottom:8%}footer{bottom:5%;left:16%;width:auto}}
+#levels{position:fixed;left:50%;top:calc(max(16px,env(safe-area-inset-top)) + 94px);transform:translateX(-50%);display:flex;background:#0c1129db;border:1px solid #ffffff36;padding:3px;border-radius:22px;white-space:nowrap}
+#levels[hidden]{display:none}
+#levels button{border:0;color:#c8d4f2;background:none;font:bold 14px Arial;padding:8px 18px;border-radius:18px;cursor:pointer}
+#levels [aria-pressed=true]{background:#baff54;color:#0b1631}
+@media(orientation:landscape){#levels{top:auto;bottom:6%;left:auto;right:3%;transform:none}#levels button{padding:7px 12px}}
+@media(orientation:portrait) and (max-height:680px){#levels{top:105px}#msg{top:26%}}
+</style>
+<canvas></canvas>
+<header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
+<section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section></header>
+<nav id="levels" aria-label="AI 难度"><button>普通</button><button>高手</button><button>大师</button></nav>
+<div id="msg"></div><footer><div id="pad"></div></footer>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pad=document.querySelector('#pad'),msg=document.querySelector('#msg'),scores=document.querySelectorAll('b');
+const sky=document.createElement('canvas'),g=sky.getContext('2d'),PI=Math.PI,T=2*PI,S=Math.sin,C=Math.cos,clamp=(a,l,h)=>Math.max(l,Math.min(h,a));
+const colors=['#baff54','#44edff','#ff598a'],names=['你','蓝焰','赤星'],base=[0,-T/3,T/3],pos=[0,0,0],swings=[0,0,0],score=[0,0,0];
+let w,h,k,cy,cam=0,now=0,drag=null,phase='ready',ball,shot,chain=0,wait=0,particles=[],trail=[],audio;
+function resize(){
+ w=innerWidth;h=innerHeight;k=Math.min(w*.462,h*.48);cy=h*.51;
+ const d=Math.min(2,devicePixelRatio);
+ for(const a of [sky,canvas]){a.width=w*d;a.height=h*d;a.getContext('2d').scale(d,d)}
+ let seed=721;const rnd=()=> (seed=seed*16807%2147483647)/2147483647;
+ const horizon=cy-.33*k;
+ let grad=g.createLinearGradient(0,0,0,horizon);
+ ['#080922','#24194d','#683875','#fd8071'].forEach((v,i)=>grad.addColorStop(i/3,v));g.fillStyle=grad;g.fillRect(0,0,w,h);
+ for(let i=0;i<180;i++){g.fillStyle='rgba(220,243,255,'+rnd()+')';g.fillRect(rnd()*w,rnd()*horizon,1,1)}
+ const y=horizon-.32*k,r=k*.245;
+ g.save();g.beginPath();g.arc(w/2,y,r,0,T);g.clip();
+ grad=g.createLinearGradient(0,y-r,0,y+r);grad.addColorStop(0,'#ffedac');grad.addColorStop(1,'#fd437f');g.fillStyle=grad;
+ for(let i=0;i<18;i++)g.fillRect(w/2-r,y-r+i*r/9,2*r,r/9+1-i*r*.004);g.restore();
+ for(let j=0;j<3;j++)for(let x=0;x<w;){
+ const a=k*(.04+rnd()*.16),b=k*(.07+rnd()*.42)*(.3+Math.abs(x/w-.5)*1.7);
+ g.fillStyle=['#503465','#291f50','#10132e'][j];g.fillRect(x,horizon-b,a,b+1);
+ g.fillRect(x+a*.6,horizon-b-k*.05,1,k*.06);
+ g.fillStyle=rnd()<.5?'#66dfff88':'#ff94ce99';
+ for(let u=x+3;u<x+a-3;u+=5)for(let v=horizon-b+4;v<horizon;v+=7)if(rnd()<.23)g.fillRect(u,v,2,3);
+ x+=a}
+ grad=g.createLinearGradient(0,horizon,0,h);grad.addColorStop(0,'#322552');grad.addColorStop(1,'#060b20');g.fillStyle=grad;g.fillRect(0,horizon,w,h-horizon+2);
+ g.strokeStyle='#927fec35';g.lineWidth=1;g.beginPath();
+ for(let j=-20;j<=20;j++){g.moveTo(w/2+j*k*.11,horizon);g.lineTo(w/2+j*k*.75,h)}
+ for(let t=.06;t<h/k;t*=1.38){g.moveTo(0,horizon+t*k);g.lineTo(w,horizon+t*k)}g.stroke();
+ for(let i=0;i<2;i++){g.fillStyle=colors[i+1];g.shadowBlur=12;g.shadowColor=g.fillStyle;g.fillRect(w*i/2,horizon,w/2,2)}g.shadowBlur=0;
+}
+onresize=resize;resize();
+function P(x,z,y=0){const f=k/(1-.28*z);return [w*.5+(x-cam*z*(z>0?1:.16))*f,cy+(.53*z-y)*f,f]}
+function polar(a,r,y=0){return {x:S(a)*r,z:C(a)*r,y}}
+function view(p){return P(p.x,p.z,p.y)}
+function path(points,color,width=0){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke()}else{c.closePath();c.fillStyle=color;c.fill()}}
+function oval(x,y,a,b,color){c.beginPath();c.ellipse(x,y,a,b,0,0,T);c.fillStyle=color;c.fill()}
+function arc(a,b,y,r=1){return Array.from({length:49},(_,i)=>view(polar(a+(b-a)*i/48,r,y)))}
+function table(){
+ path([...arc(-PI/2,PI/2,0),...arc(PI/2,-PI/2,-.085)],'#08172a');
+ for(let i=0;i<3;i++){
+ const a=base[i]-PI/3,b=base[i]+PI/3;
+ const grad=c.createLinearGradient(0,cy-k*.4,0,cy+k*.74);
+ grad.addColorStop(0,['#185355','#135681','#67346c'][i]);grad.addColorStop(1,['#136457','#113555','#391c4c'][i]);
+ path([P(0,0),...arc(a,b,0)],grad);
+ c.shadowBlur=12;c.shadowColor=colors[i];path(arc(a,b,0),colors[i],3);c.shadowBlur=0;
+ path(arc(a,b,0,.96),'#efffffcc',1.4);
+ path(arc(a,b,0,.87),colors[i]+'44',1);
+ }
+}
+function net(a){
+ const p=(r,y)=>view(polar(a,r,y));
+ path([p(0,0),p(1,0),p(1,.105),p(0,.105)],'#080f2da8');
+ for(let i=0;i<=32;i++)path([p(i/32,0),p(i/32,.105)],'#b5e8ff66',.65);
+ for(let i=0;i<5;i++)path([p(0,i*.021),p(1,i*.021)],'#c9e3ff77',.6);
+ path([p(0,.105),p(1,.105)],'#efffff',2);
+ for(const r of [0,1])path([p(r,0),p(r,.12)],'#d1daff',3);
+}
+function paddle(x,y,s,rot,col){
+ c.save();c.translate(x,y);c.rotate(rot);c.scale(s,s);
+ path([[0,.52],[0,1.95]],'#382034',.45);path([[0,.6],[0,1.95]],'#e3aa67',.31);
+ oval(0,.09,.85,1.03,'#180f21');oval(0,0,.85,1.02,'#ffdf9a');oval(0,0,.78,.95,col);
+ oval(0,0,.7,.87,'#ffffff16');path([[-.32,.39],[0,.18],[.32,.39]],'#ffffff7a',.07);
+ c.restore()
+}
+function bot(i){
+ const a=base[i]+pos[i],b=polar(base[i]+pos[i]*.6,1.12),[x,y,f]=view(b),l=i===1?1:-1,col=colors[i],swing=S(swings[i]*PI);
+ c.save();c.translate(x,y);c.scale(f*l,f);c.lineCap='round';
+ const skin='#e7a47c',head=-.54+.012*S(now*3+i);
+ path([[-.11,-.06],[-.16,.42]],'#11172c',.16);path([[.1,-.06],[.16,.42]],'#11172c',.16);
+ path([[-.15,-.36],[-.27,-.2],[-.18,-.13]],skin,.078);
+ path([[-.14,-.45],[.15,-.45],[.2,-.32],[.135,-.29],[.14,.02],[-.15,.02],[-.13,-.27],[-.23,-.32]],'#141a35');
+ path([[-.2,-.35],[-.15,-.44],[.13,-.44],[.18,-.34]],col,.035);
+ path([[-.125,-.32],[0,-.23],[.14,-.32]],col,.048);
+ path([[0,-.42],[0,head]],skin,.1);oval(.01,head,.107,.127,skin);
+ oval(-.014,head-.064,.122,.094,'#141026');path([[-.119,head-.04],[.124,head-.065]],col,.035);
+ path([[-.06,head+.008],[.113,head-.006]],'#131831',.052);path([[0,head],[.09,head-.006]],col,.015);
+ c.restore();
+ const [px,py]=view(polar(a,.94,.17+swing*.08));
+ const hand=[px+l*f*(.03-.07*swing),py+f*.035];
+ path([[x+l*f*.16,y-.32*f],[x+l*f*.25,y-.16*f],hand],skin,.078*f);
+ paddle(hand[0]+l*f*.04,hand[1]-.12*f,f*.085,l*(.4-swing),col);
+ oval(...hand,.05*f,.053*f,skin);
+}
+function hand(){
+ for(const m of strokes){
+   c.globalAlpha=.65*(1-(now-m.time)/.2);
+   path([[w/2+m.px*k,cy+m.py*k],[w/2+m.x*k,cy+m.y*k]],'#abffdc',.12*k*c.globalAlpha);
+ }
+ c.globalAlpha=1;
+ const x=w/2+bat.x*k,y=cy+bat.y*k,s=k*(.164+.027*bat.y);
+ const angle=bat.tilt,hx=x-S(angle)*1.46*s,hy=y+C(angle)*1.46*s;
+ const gradient=c.createLinearGradient(hx,hy,hx+k*.09,hy-k*.04);gradient.addColorStop(0,'#91424f');gradient.addColorStop(.55,'#ffb27d');gradient.addColorStop(1,'#ffdb99');
+ const elbow=[hx+k*.46,h+k*.1];
+ path([elbow,[hx+.14*k,hy+.34*k],[hx,hy]],'#763850',.19*k);
+ path([elbow,[hx+.14*k,hy+.34*k],[hx,hy]],gradient,.17*k);
+ path([[hx+.055*k,hy+.14*k],[hx+.09*k,hy+.22*k]],'#111831',.19*k);
+ path([[hx+.065*k,hy+.16*k],[hx+.072*k,hy+.18*k]],colors[0],.19*k);
+ paddle(x,y,s,angle,'#e83254');oval(hx,hy,s*.59,s*.54,'#f7aa79');
+ for(let j=0;j<3;j++)path([[hx-s*.39,hy+s*(j*.22-.24)],[hx+s*.12,hy+s*(j*.22-.31)]],'#ffd098',s*.16);
+}
+function beep(freq,len=.07){
+ if(!audio)return;const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=freq;o.connect(v);v.connect(audio.destination);
+ v.gain.setValueAtTime(.09,audio.currentTime);v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+len);o.start();o.stop(audio.currentTime+len)
+}
+function burst(p,col){const [x,y]=view(p);for(let j=0;j<14;j++)particles.push({x,y,a:T*j/14,t:.28,col})}
+const bat={x:.12,y:.68,tilt:-.28,vx:0,vy:0},strokes=[];
+let feedback=0,spin=0;
+function sector(p){
+ const a=Math.atan2(p.x,p.z);
+ return Math.abs(a)<PI/3?0:a<0?1:2
+}
+function hint(text){pad.textContent=text;pad.hidden=!text}
+const levels=document.querySelector('#levels');
+const profiles=[
+ {delay:.12,jitter:.17,pace:1.18,spread:1,radius:.21,read:0,attack:.12,tempo:0,other:.31},
+ {delay:.096,jitter:.13,pace:1.57,spread:.79,radius:.217,read:.45,attack:.48,tempo:.14,other:.19},
+ {delay:.07,jitter:.11,pace:2.04,spread:.66,radius:.221,read:.85,attack:.78,tempo:.21,other:.09}
+];
+let ai;
+function difficulty(n){
+ ai=profiles[n];
+ [...levels.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===n)));
+ try{localStorage.setItem('triPongLevel',n)}catch{}
+}
+let selected=1;
+try{const saved=localStorage.getItem('triPongLevel');if(saved!==null&&profiles[+saved])selected=+saved}catch{}
+difficulty(selected);
+[...levels.children].forEach((b,i)=>b.onclick=()=>difficulty(i));
+function ready(){
+ levels.hidden=false;
+ pos[1]=pos[2]=0;phase='ready';msg.textContent='';chain=0;trail=[];strokes.length=0;feedback=0;spin=0;
+ ball=polar(0,.89,.26);drag=null;
+ Object.assign(bat,{x:.12,y:.68,tilt:-.28,vx:0,vy:0});
+ hint('向上挥拍发球 ↑');
+}
+ready();
+function launch(from,to,stroke){
+ levels.hidden=true;
+ const human=from===0,smash=!!stroke?.smash;
+ const attack=!human&&to===0&&Math.random()<ai.attack;
+ const power=human?stroke.power:.34+Math.random()*.35;
+ const side=human?stroke.side:(Math.random()-.5)*(attack?1.08:.54);
+ const top=human?stroke.top:attack?.16+Math.random()*.34:(Math.random()-.5)*.55;
+ // Drive into the open side, occasionally wrong-foot a moving player.
+ const predicted=bat.x+bat.vx*.06;
+ const wing=Math.abs(predicted)>.12&&Math.random()<.76?-Math.sign(predicted):Math.random()<.5?-1:1;
+ const a=human?stroke.angle:attack?wing*(.32+Math.random()*.26):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86);
+ const end=polar(base[to]+a,.94),dx=end.x-ball.x,dz=end.z-ball.z;
+ const distance=Math.hypot(dx,dz);
+ // Aim the initial velocity only. No endpoint constraint after launch.
+ const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,top));
+ const speed=human?pace:distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
+ const depth=smash?.87:human?.76+.09*power-.065*top:.76+.045*Math.random();
+ const time=clamp(distance*depth/speed,.18,1.19);
+ const gravity=3.15;
+ const accel=gravity+top*speed*.98;
+ // A brushed topspin shot rises off the face before dipping sharply.
+ const vy=(.035-ball.y)/time+.5*accel*time;
+ const yaw=Math.atan2(dx,-dz)-side*.26*distance;
+ const velocity={x:S(yaw)*speed,z:-C(yaw)*speed,y:vy};
+ shot={from,to,a,age:0,velocity,side,top,smash,power,bounced:false,
+   reaction:ai.delay+Math.random()*ai.jitter,reach:ai.pace+Math.random()*.56,
+   error:ai.spread*(Math.random()-.5)*(.24+.17*power+.11*Math.abs(side)+Math.min(.14,chain*.014))};
+ swings[from]=1;chain++;spin=Math.abs(side)>.38?side:top;strokes.length=0;trail=[];
+ beep(smash?176:390+power*380,smash?.16:.07);
+ if(smash)beep(1080,.045);
+ burst(ball,smash?'#ff6a25':colors[from]);phase='play';msg.textContent='';
+ if(human){
+   feedback=smash?.9:.65;
+   const style=smash?'扣杀！':Math.abs(side)>.45?'侧旋':top<-.35?'下旋':top>.44?'上旋':power>.68?'快攻':'推挡';
+   hint(style+'  ·  '+Math.round(100*power)+'%');
+ }else{feedback=0;hint('')}
+}
+// Integrate drag, gravity and spin at short intervals even on a slow screen.
+function stepBall(s,dt){
+ const v=s.velocity,pace=Math.hypot(v.x,v.z),old={...ball};
+ const drag=.087*pace,turn=.62*s.side*pace;
+ const ax=-v.x*drag-v.z*turn,az=-v.z*drag+v.x*turn;
+ const ay=-3.15-.98*s.top*pace-.05*v.y*Math.abs(v.y);
+ ball.x+=(v.x+.5*ax*dt)*dt;ball.z+=(v.z+.5*az*dt)*dt;
+ ball.y+=(v.y+.5*ay*dt)*dt;
+ v.x+=ax*dt;v.z+=az*dt;v.y+=ay*dt;
+ s.side*=Math.exp(-dt*.32);s.top*=Math.exp(-dt*.26);s.age+=dt;
+ const radius=Math.hypot(ball.x,ball.z);
+ if(radius<=1&&sector(old)!==sector(ball)&&ball.y<.129){
+   burst(ball,'#fff');point(s.bounced?s.from:s.to);return
+ }
+ if(ball.y<=.035&&v.y<0){
+   if(s.bounced){point(s.from);return}
+   if(radius>1||sector(ball)!==s.to){point(s.to);return}
+   s.bounced=true;ball.y=.035;
+   // Topspin drives through the table, backspin checks the bounce.
+   const forward=.91+.27*s.top,sideKick=.23*s.side;
+   const x=v.x*forward-v.z*sideKick;
+   v.z=v.z*forward+v.x*sideKick;v.x=x;
+   v.y=-v.y*(s.smash?.58:.77-.12*s.top);
+   s.side*=.55;s.top*=.47;
+   beep(800,.045);burst(ball,'#fff')
+ }
+ if(s.bounced){
+   if(s.to===0){
+     attempt();if(shot!==s)return
+   }
+   else if(radius>=.83-.05*ai.read){
+     const reach=polar(base[s.to]+pos[s.to],.94);
+     if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius-.046*s.power&&ball.y<.49){
+       launch(s.to,s.from===0&&Math.random()<ai.other?3-s.to:0);return
+     }
+   }
+ }
+ if(radius>1.24||s.age>3)point(s.bounced?s.from:s.to)
+}
+function point(i){
+ score[i]++;scores[[1,0,2][i]].textContent=score[i];phase=score[i]>=5?'end':'point';wait=1.3;
+ msg.style.color=colors[i];msg.textContent=names[i]+(phase==='end'?' 获胜！':' +1');
+ levels.hidden=phase!=='end';
+ hint(phase==='end'?'轻触再来':'回合  '+chain);beep(phase==='end'?900:320,.3)
+}
+function returnStroke(m,off,vertical){
+ const up=-m.vy/m.speed,lateral=m.vx/m.speed;
+ const quality=1-.20*clamp(Math.hypot(off,vertical)/.22,0,1);
+ const power=clamp((1-Math.exp(-m.speed/4.7))*quality,.10,1);
+ // A fast drive in either direction. A downward chop remains backspin.
+ const smash=phase==='play'&&up>-.42&&m.speed*quality>=5.25;
+ const top=smash?clamp(.38+.24*up+(.2-ball.y)*3,.23,1):clamp(1.15*up+.42*vertical-.16,-1,1);
+ const side=clamp(1.32*m.curve+.75*lateral+1.13*off,-1,1)*(smash?.28:1);
+ // Cast a ray from the real contact point to the far rim. The outer
+ // limits keep horizontal cuts playable within the two opposing sectors.
+ const yaw=clamp((smash?.63:.78)*Math.atan2(lateral,.58+.49*Math.max(0,up))+.14*m.curve+.23*off,-1.04,1.04);
+ const dx=S(yaw),dz=-C(yaw),dot=ball.x*dx+ball.z*dz;
+ const reach=Math.sqrt(Math.max(0,dot*dot+.94**2-ball.x**2-ball.z**2))-dot;
+ const impactX=ball.x+dx*reach,impactZ=ball.z+dz*reach;
+ const to=impactX<0?1:2;
+ const bearing=clamp(Math.abs(Math.atan2(impactX,impactZ)),1.41,2.80);
+ const angle=(to===2?1:-1)*(bearing-T/3);
+ launch(0,to,{angle,power,top,side,smash});
+}
+function attempt(){
+ const serve=phase==='ready';
+ if(!serve&&(phase!=='play'||shot.to!==0||!shot.bounced))return;
+ const [x,y]=view(ball),bx=(x-w/2)/k,by=(y-cy)/k;
+ // Sweep each short segment, so a fast flick cannot skip over the ball.
+ for(let j=strokes.length-1;j>=0;j--){
+   const m=strokes[j],dx=m.x-m.px,dy=m.y-m.py;
+   if(now-m.time>.095||m.speed<.48||m.travel<(serve?.145:.10))continue;
+   const t=clamp(((bx-m.px)*dx+(by-m.py)*dy)/(dx*dx+dy*dy||1),0,1);
+   const off=bx-m.px-t*dx,vertical=by-m.py-t*dy;
+   if(Math.hypot(off,vertical*.89)>(serve?.225:.213))continue;
+   returnStroke(m,off,vertical);
+   return;
+ }
+}
+function update(dt){
+ now+=dt;
+ for(let i=0;i<3;i++)swings[i]=Math.max(0,swings[i]-dt*3.8);
+ while(strokes.length&&now-strokes[0].time>.19)strokes.shift();
+ bat.vx*=Math.exp(-dt*13);bat.vy*=Math.exp(-dt*13);
+ bat.tilt+=(-.26+clamp(bat.vx*.13,-.66,.9)-bat.tilt)*(1-Math.exp(-dt*21));
+ if(!drag){bat.x+=(.12-bat.x)*(1-Math.exp(-dt*5));bat.y+=(.68-bat.y)*(1-Math.exp(-dt*5))}
+ if(phase==='ready'){ball.y=.26+.028*S(now*4);attempt();return}
+ if(phase==='point'){wait-=dt;if(wait<=0)ready();return}
+ if(phase!=='play')return;
+ if(feedback>0&&(feedback-=dt)<=0)hint('');
+ const s=shot,i=s.to;
+ for(let j=1;j<=2;j++){
+   let aim=0;
+   if(i===j){
+     aim=pos[j];
+     if(s.age>=s.reaction){
+       // Estimate the crossing of the paddle arc from the live ball velocity.
+       const v=s.velocity,p=v.x*v.x+v.z*v.z,d=ball.x*v.x+ball.z*v.z;
+       const eta=clamp((Math.sqrt(Math.max(0,d*d+p*(.94**2-ball.x**2-ball.z**2)))-d)/p,0,.65);
+       const x=ball.x+v.x*eta,z=ball.z+v.z*eta;
+       const angle=Math.atan2(x,z)-base[j];
+       const delta=Math.atan2(S(angle-s.a),C(angle-s.a));
+       aim=s.a+clamp(delta,-.38,.38)*ai.read*(s.bounced?1:.52)+s.error;
+     }
+   }
+   pos[j]=clamp(pos[j]+clamp(aim-pos[j],-dt*s.reach,dt*s.reach),-.76,.76)
+ }
+ const steps=Math.ceil(dt*180);
+ for(let n=0;n<steps&&phase==='play'&&shot===s;n++)stepBall(s,dt/steps);
+}
+function render(dt){
+ c.drawImage(sky,0,0,w,h);c.lineCap='round';c.lineJoin='round';
+ bot(1);bot(2);table();net(PI);net(PI/3);net(-PI/3);
+  const [x,y,f]=view(ball),[sx,sy]=P(ball.x,ball.z);
+ oval(sx,sy,f*.05,f*.02,'#05091c77');
+ hand();
+ if(phase==='play'){
+ const tint=shot.smash?'#ff6026':Math.abs(shot.side)>.36?'#d189ff':shot.top<-.26?'#58eaff':shot.top>.36?'#aaff58':'#ffdf70';
+ trail.push({...ball,time:now});
+ while(trail.length&&now-trail[0].time>(shot.smash?.16:.115))trail.shift();
+  for(let j=1;j<trail.length;j++){
+   const fade=j/trail.length;
+   c.globalAlpha=.72*fade;
+   path([view(trail[j-1]),view(trail[j])],tint,f*.065*fade);
+ }
+ c.globalAlpha=1;
+ }
+ const r=.043*f;
+ c.shadowColor='#ffbb22';c.shadowBlur=12;oval(x,y,r,r,'#ffa920');c.shadowBlur=0;
+ oval(x,y-r*.13,r*.91,r*.84,'#ffe74c');oval(x-r*.25,y-r*.4,r*.4,r*.31,'white');
+ if(Math.abs(spin)>.15){
+  c.save();c.translate(x,y);c.rotate(Math.abs(shot.side)>.25?-.45:1.15);
+  for(let j=0;j<2;j++){
+   const a=now*spin*22+PI*j;
+   c.beginPath();c.ellipse(0,0,r*.78,r*.52,0,a,a+2.25);
+   c.strokeStyle='#ae4615';c.lineWidth=Math.max(1.4,r*.18);c.stroke()
+  }
+  c.restore()
+ }
+ for(const p of particles){p.t-=dt;const d=(.28-p.t)*k;oval(p.x+C(p.a)*d,p.y+S(p.a)*d,Math.max(0,p.t*9),Math.max(0,p.t*9),p.col)}
+ particles=particles.filter(p=>p.t>0)
+}
+document.addEventListener('touchend',()=>{if(audio?.state==='suspended')audio.resume()});
+canvas.onpointerdown=e=>{
+ if(drag||e.button!==0)return;
+ if(!audio&&window.AudioContext)try{audio=new AudioContext()}catch{}
+ if(audio?.state==='suspended')audio.resume();
+ if(phase==='end'){particles=[];score.fill(0);scores.forEach(b=>b.textContent=0);ready();return}
+ if(phase==='point')return;
+ canvas.setPointerCapture(e.pointerId);
+ const x=(e.clientX-w/2)/k,y=(e.clientY-cy)/k;
+ // Lower-screen swipes work like a trackpad. On court the paddle sits above the finger.
+ if(y>-.16&&y<.98&&Math.abs(x)<1.15){
+   bat.x=clamp(x,-.95,.95);bat.y=clamp(y-(e.pointerType==='touch'?.10:0),-.15,.85);
+ }
+ strokes.length=0;
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,bx:bat.x,by:bat.y,
+   samples:[{x:bat.x,y:bat.y,t:e.timeStamp}]};
+};
+function stroke(e){
+ if(drag?.id!==e.pointerId)return;
+ const x=clamp(drag.bx+(e.clientX-drag.x)/k,-.96,.96);
+ const y=clamp(drag.by+(e.clientY-drag.y)/k,-.22,.87);
+ const px=bat.x,py=bat.y;
+ if(x===px&&y===py)return;
+ const history=drag.samples;
+ while(history.length>1&&history[1].t<e.timeStamp-110)history.shift();
+ if(e.timeStamp-history[history.length-1].t>160)history.splice(0,history.length,{x:px,y:py,t:e.timeStamp-32});
+ const first=history[0],mid=history[Math.floor(history.length/2)];
+ const dt=Math.max(.012,(e.timeStamp-first.t)/1000);
+ // Emphasize the final 45 ms for accelerating flicks while retaining the
+ // longer trace for spin and minimum stroke length.
+ let recent=history.length-1;
+ while(recent>0&&history[recent].t>e.timeStamp-45)recent--;
+ const tail=history[recent],span=Math.max(.014,(e.timeStamp-tail.t)/1000);
+ const vx=.72*(x-tail.x)/span+.28*(x-first.x)/dt;
+ const vy=.72*(y-tail.y)/span+.28*(y-first.y)/dt;
+ const travel=Math.hypot(x-first.x,y-first.y),speed=Math.hypot(vx,vy);
+ const curve=clamp(((mid.x-first.x)*(y-mid.y)-(mid.y-first.y)*(x-mid.x))*5/(travel*travel+.01),-1,1);
+ history.push({x,y,t:e.timeStamp});Object.assign(bat,{x,y,vx,vy});
+ strokes.push({px,py,x,y,vx,vy,speed,travel,curve,time:now});attempt()
+}
+canvas.onpointermove=e=>{
+ const samples=e.getCoalescedEvents?.();
+ if(samples?.length)for(const sample of samples)stroke(sample);else stroke(e)
+};
+canvas.onpointerup=e=>{if(drag?.id===e.pointerId){stroke(e);drag=null}};
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+oncontextmenu=e=>e.preventDefault();
+let last=performance.now();
+function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;update(dt);render(dt);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></html>
