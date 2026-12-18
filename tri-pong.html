@@ -142,10 +142,10 @@ const bat={x:.12,y:.68,tilt:-.28,vx:0,vy:0},strokes=[];
 let feedback=0,spin=0,pending=null;
 const combo=document.querySelector('#combo');
 let smashCount=0;
-function showSmash(smash){
- if(!smash){smashCount=0;combo.textContent='';return}
- smashCount++;
- combo.innerHTML=smashCount===1?'扣杀！':'扣杀 <strong>× '+smashCount+'</strong>';
+function showStroke(style){
+ smashCount=style==='扣杀'?smashCount+1:0;
+ combo.textContent=style+'！';
+ if(smashCount>1)combo.innerHTML='扣杀 <strong>× '+smashCount+'</strong>';
  if(combo.animate)combo.animate([{scale:'1.38',opacity:.5},{scale:'1',opacity:1,offset:.14},{opacity:1,offset:.76},{opacity:0}],{duration:1100,fill:'forwards'});
 }
 const smashSpeed=2.15;
@@ -171,7 +171,7 @@ try{const saved=localStorage.getItem('triPongLevel');if(saved!==null&&profiles[+
 difficulty(selected);
 [...levels.children].forEach((b,i)=>b.onclick=()=>difficulty(i));
 function ready(){
- levels.hidden=false;pending=null;showSmash(false);
+ levels.hidden=false;pending=null;smashCount=0;combo.textContent='';
  pos[1]=pos[2]=0;phase='ready';msg.textContent='';chain=0;trail=[];strokes.length=0;feedback=0;spin=0;
  ball=polar(0,.89,.26);drag=null;
  Object.assign(bat,{x:.12,y:.68,tilt:-.28,vx:0,vy:0});
@@ -210,10 +210,10 @@ function launch(from,to,stroke){
  if(smash)beep(1080,.045);
  burst(ball,smash?'#ff6a25':colors[from]);phase='play';msg.textContent='';
  if(human){
-   showSmash(smash);
    feedback=smash?.85:.65;pad.style.color=smash?'#ff9079':'';
-   const style=smash?'力量':Math.abs(side)>.45?'侧旋':top<-.35?'下旋':top>.44?'上旋':power>.68?'快攻':'推挡';
-   hint(style+'  ·  '+Math.round(100*power)+'%');
+   const style=smash?'扣杀':Math.abs(side)>.45?'侧旋球':top<-.35?'下旋球':top>.44?'上旋球':power>.68?'快攻':'推挡';
+   showStroke(style);
+   hint('力量  ·  '+Math.round(100*power)+'%');
  }else if(feedback<=0){hint('')}
 }
 // Integrate drag, gravity and spin at short intervals even on a slow screen.
