@@ -79,7 +79,7 @@ canvas{cursor:crosshair}
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
 <section><div style="color:#43ecff"><span id="leftName"></span><b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597"><span id="rightName"></span><b>0</b></div></section></header>
 <nav id="levels"><select id="level" aria-label="AI 难度">
-<option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option><option hidden>PrestoLabs</option>
+<option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
 </select></nav>
 <div id="callouts" role="status"></div><div id="msg"></div><footer><div id="pad"></div></footer>
 <dialog id="win" aria-labelledby="victory">
@@ -420,7 +420,7 @@ const profiles=[
  {artRate:.15,skill:1.46,specialDefense:0.202,control:1,delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16},
  {artRate:3*playerArtRate,skill:1.95,specialDefense:.58,control:1,delay:.035,jitter:.05,pace:3.2,spread:.32,radius:.265,read:1,attack:.92,tempo:.21}
 ];
-const tierNames=Array.from(level.options,o=>o.textContent);
+const tierNames=[...Array.from(level.options,o=>o.textContent),'PrestoLabs'];
 let ai,currentTier=0,unlocked=0;
 function readTier(key){
  try{
@@ -430,9 +430,10 @@ function readTier(key){
  return 0
 }
 function refreshLevels(){
+ // Native mobile pickers can display hidden options. Only add the secret tier after gold.
+ if(unlocked>=labs&&!level.options[labs])level.add(new Option(tierNames[labs]));
  Array.from(level.options).forEach((opt,i)=>{
    opt.disabled=i>unlocked;
-   opt.hidden=i===labs&&opt.disabled;
    opt.textContent=tierNames[i]+(opt.disabled?' 🔒':'');
  });
  level.selectedIndex=currentTier;
@@ -455,7 +456,7 @@ function promote(){
  const next=currentTier+1;
  unlocked=Math.max(unlocked,next,readTier('triPongUnlocked'));
  try{localStorage.setItem('triPongUnlocked',unlocked)}catch{}
- if(!message)return ''; // The secret match is optional.
+ if(!message){refreshLevels();return ''} // The secret match is optional.
  difficulty(next);
  return message
 }
