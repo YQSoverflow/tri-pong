@@ -52,6 +52,27 @@ canvas{cursor:crosshair}
   100%{transform:translate(-50%,calc(-50% - 32vh)) scale(.85);opacity:0}
  }
 }
+#win{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:0;overflow:hidden;background:radial-gradient(ellipse at 50% 36%,#70341a88,#0b0924ee 80%);color:white;font-size:min(1vw, .71vh, 6px);text-align:center}
+#win[open]{display:grid;place-items:center}
+#confetti{position:absolute;inset:0;pointer-events:none}body:has(#win[open]) header{visibility:hidden}
+#win::backdrop{background:#05031699}
+#win::before{content:"";position:absolute;width:165vmax;height:165vmax;left:50%;top:40%;background:repeating-conic-gradient(#ffb43122 0deg 6deg,transparent 6deg 14deg);transform:translate(-50%,-50%);animation:rays 22s linear infinite}
+#win article{position:relative;width:88em;padding:17em 4em 5em;margin-top:16em;border:.7em solid #ffcf59;outline:.27em solid #fff0b1;outline-offset:-2em;border-radius:6em;background:linear-gradient(160deg,#531c38,#250e31 40%,#120f2a);box-shadow:0 0 12em #ff951c70,inset 0 0 9em #e44a2038;animation:slamWin .6s cubic-bezier(.2,.85,.3,1.2) both}
+#win svg{position:absolute;left:50%;top:-23em;width:49em;transform:translateX(-50%);filter:drop-shadow(0 0 3em #ff9e27a8)}
+#win h2{font:italic 1000 17em/1.18 Arial,sans-serif;margin:0;letter-spacing:.02em;background:linear-gradient(#fffde3 20%,#ffe257 55%,#ff9f14 83%);background-clip:text;-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 .06em #b64408) drop-shadow(0 .08em #541023);transform:rotate(-4deg)}
+#win h3{font:bold 5.2em/1.3 Arial,sans-serif;color:#ffe795;margin: .7em 0 .45em}
+#win p{color:#d6c6ec;font:bold 3.5em Arial,sans-serif;margin:0;letter-spacing:.12em}
+#result{display:flex;margin:3em 1em 4em;padding:2.5em 0;border-block:.25em solid #ffdd8155;background:linear-gradient(90deg,transparent,#ffba1b18,transparent)}
+#result div{flex:1;font:bold 3.6em Arial,sans-serif;align-self:center}
+#result div+div{border-left:1px solid #ffc85955}
+#result strong{display:block;font:italic 900 2.15em Arial}
+#result div:nth-child(2) strong{color:#ffe979;font-size:2.8em}
+#win button{cursor:pointer;font:900 4.6em Arial;color:#4b210e;border:.09em solid #fff2a6;border-radius:2em;background:linear-gradient(#fff39c,#ffb72d);width:11em;padding:.5em 0;box-shadow:0 .17em #bc5009;margin-bottom:.42em}
+#win i{position:absolute;top:-6%;width:1.4em;height:3em;animation:shower 3s linear infinite;pointer-events:none}
+@keyframes rays{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes slamWin{0%{transform:scale(1.6) rotate(-9deg);opacity:0}50%{transform:scale(.91);opacity:1}80%{transform:scale(1.04)}100%{transform:scale(1)}}
+@keyframes shower{to{transform:translate(6vw,115vh) rotate(720deg) rotateY(540deg)}}
+@media(prefers-reduced-motion:reduce){#win::before,#win article,#win i{animation:none}}
 </style>
 <canvas></canvas>
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
@@ -60,6 +81,21 @@ canvas{cursor:crosshair}
 <option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
 </select></nav>
 <div id="callouts" role="status"></div><div id="msg"></div><footer><div id="pad"></div></footer>
+<dialog id="win" aria-labelledby="victory">
+<div id="confetti"></div>
+<article>
+<svg viewBox="0 0 200 166" aria-hidden="true">
+<defs><linearGradient id="gold"><stop stop-color="#b75404"/><stop offset=".25" stop-color="#fff6a3"/><stop offset=".5" stop-color="#ffc02c"/><stop offset=".82" stop-color="#ed8111"/><stop offset="1" stop-color="#ffdf62"/></linearGradient></defs>
+<path d="M55 34H20Q20 85 76 86M145 34H180Q180 85 124 86" fill="none" stroke="#ffc237" stroke-width="10"/>
+<path d="M49 21H151Q149 89 111 101V118L132 128H68L89 118V101Q51 89 49 21Z" fill="url(#gold)" stroke="#fff291" stroke-width="3"/>
+<path d="M46 21H154M64 132H136" stroke="#ffdb63" stroke-width="10" stroke-linecap="round"/>
+<path d="M100 35L108 52L128 55L113 69L117 88L100 78L83 88L87 69L72 55L92 52Z" fill="#b54c0a" stroke="#fff5af" stroke-width="3"/>
+<path fill="#fff8c0" d="M43 0L47 16L64 20L47 24L43 40L39 24L22 20L39 16ZM166 77L170 90L183 94L170 98L166 111L162 98L149 94L162 90Z"/>
+</svg>
+<h2 id="victory">获胜！</h2><h3 id="advance"></h3>
+<p id="matchTier"></p><div id="result"></div>
+<button id="continueGame">继续挑战</button>
+</article></dialog>
 <script>
 'use strict';
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pad=document.querySelector('#pad'),msg=document.querySelector('#msg'),scores=document.querySelectorAll('b');
@@ -803,18 +839,42 @@ function stepBall(s,dt){
  }
  if(radius>1.24||s.age>3)point(s.bounced?s.from:s.to)
 }
+const win=document.querySelector('#win'),nextGame=document.querySelector('#continueGame');
+function restart(){
+ particles=[];score.fill(0);scores.forEach(b=>b.textContent=0);ready()
+}
+nextGame.onclick=()=>win.close();
+win.onclose=restart;
+function celebrate(){
+ const result=document.querySelector('#result');
+ result.replaceChildren();
+ for(const i of [1,0,2]){
+   const row=document.createElement('div'),value=document.createElement('strong');
+   row.style.color=colors[i];row.textContent=names[i];value.textContent=score[i];
+   row.append(value);result.append(row)
+ }
+ document.querySelector('#matchTier').textContent=tierNames[currentTier]+' · 最终比分';
+ const promotion=promote();
+ document.querySelector('#advance').textContent=promotion||'奥运冠军';
+ nextGame.textContent=promotion?'继续挑战':'再来一局';
+ drag=null;levels.hidden=true;callouts.replaceChildren();msg.textContent='';hint('');
+ const confetti=document.querySelector('#confetti');
+ if(!confetti.childElementCount)for(let j=0;j<86;j++){
+   const piece=document.createElement('i');
+   piece.style.cssText='left:'+((j*61.8)%110-9)+'%;background:'+['#ffdb58','#ff5757','#7cffff','#e986ff','#fff8ca'][j%5]+';animation-duration:'+(2.2+j%9*.29)+'s;animation-delay:-'+(j*.87%4.4)+'s';
+   confetti.append(piece)
+ }
+ win.showModal();win.scrollTop=0;
+ [523,659,784,1047,1319].forEach((freq,j)=>setTimeout(()=>{if(win.open)beep(freq,.32)},j*95))
+}
 function point(i){
  saveTrail();
  smashCount=0;
  score[i]++;scores[[1,0,2][i]].textContent=score[i];phase=score[i]>=5?'end':'point';wait=1.3;
  msg.style.color=colors[i];msg.textContent=names[i]+(phase==='end'?' 获胜！':' +1');
- const promotion=phase==='end'&&i===0?promote():'';
- levels.hidden=phase!=='end'||!!promotion;
- if(promotion){
-   msg.textContent=promotion;msg.style.color='#ffde69';
-   msg.animate?.([{scale:'1.4',opacity:.2},{scale:'1',opacity:1}],{duration:320});
- }
- hint(promotion?'轻触继续':phase==='end'?'轻触再来':'回合  '+chain);beep(phase==='end'?900:320,.3)
+ if(phase==='end'&&i===0){celebrate();return}
+ levels.hidden=phase!=='end';
+ hint(phase==='end'?'轻触再来':'回合  '+chain);beep(phase==='end'?900:320,.3)
 }
 function returnStroke(m,off,vertical){
  const up=-m.vy/m.speed,lateral=m.vx/m.speed;
@@ -954,7 +1014,7 @@ canvas.onpointerdown=e=>{
  if(drag||e.button!==0)return;
  if(!audio&&window.AudioContext)try{audio=new AudioContext()}catch{}
  if(audio?.state==='suspended')audio.resume();
- if(phase==='end'){particles=[];score.fill(0);scores.forEach(b=>b.textContent=0);ready();return}
+ if(phase==='end'){if(!win.open)restart();return}
  if(phase==='point')return;
  canvas.setPointerCapture(e.pointerId);
  // A fresh touch establishes a new stroke origin without adding velocity.
