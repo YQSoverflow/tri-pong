@@ -306,7 +306,9 @@ function bot(i){
  for(const eye of [-.024,.077])oval(eye,head+.014,.014,.021,'#241531');
  path([[.009,head+.066],[.062,head+.062]],'#873942',.011);
  c.restore();
- const [px,py]=view(polar(a,.94,.17+swing*.08));
+ const contact=phase==='play'&&shot?.to===i&&shot.plan;
+ const reach=contact ? .94+(contact.radius-.94)*clamp((shot.age-shot.reaction)*4,0,1) : .94;
+ const [px,py]=view(polar(a,reach,.17+swing*.08));
  const hand=[px+l*f*(.03-.07*swing),py+f*.035];
  path([[x+l*f*.16,y-.32*f],[x+l*f*.25,y-.16*f],hand],skin,.078*f);
  paddle(hand[0]+l*f*.04,hand[1]-.12*f,f*.085,l*(.4-swing),col);
@@ -735,13 +737,14 @@ function launch(from,to,stroke){
  const style=smash?'扣杀':Math.abs(input.side)>.45?'侧旋球':input.top<-.35?'下旋球':input.top>.44?'上旋球':power>.68?'快攻':'推挡';
  const art=rollArt(style,human);
  const boost=art?.spin??1;
- const side=input.side*boost;
+ const serve=human&&chain===0;
+ const side=(serve?clamp(input.side,-.68,.68):input.side)*boost;
  const top=input.top*boost;
  const difficultySpin=smash?0:Math.max(Math.abs(side),Math.abs(top));
  // Drive into the open side, occasionally wrong-foot a moving player.
  const predicted=bat.x+bat.vx*.06;
  const wing=Math.abs(predicted)>.12&&Math.random()<.76?-Math.sign(predicted):Math.random()<.5?-1:1;
- const a=human?stroke.angle:(attack?wing*(.20+Math.random()*.24):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86))*(1-.55*ai.control);
+ const a=human?(serve?clamp(stroke.angle,-.53,.53):stroke.angle):(attack?wing*(.20+Math.random()*.24):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86))*(1-.55*ai.control);
  const end=polar(base[to]+a,.94),dx=end.x-ball.x,dz=end.z-ball.z;
  const distance=Math.hypot(dx,dz);
  // Aim the initial velocity only. No endpoint constraint after launch.
@@ -769,6 +772,15 @@ function launch(from,to,stroke){
    reaction:(ai.delay+.06*difficultySpin+Math.random()*ai.jitter)/ai.skill,
    reach:(ai.pace+Math.random()*.56)*ai.skill,
    error:ai.spread/ai.skill*(Math.random()-.5)*(.24+.17*power+.35*difficultySpin+Math.min(.14,chain*.014))};
+ // Read the curved path once, before reaction delay and movement limits.
+ if(human&&style==='侧旋球'){
+   const plan=readSpin(shot);
+   if(plan){
+     shot.plan=plan;
+     shot.error*=1.04+.39*ai.read;
+     shot.reaction*=.82;
+   }
+ }
  swings[from]=1;chain++;spin=Math.abs(side)>.38?side:top;strokes.length=0;trail=[];
  beep(smash?176:390+power*380,smash?.16:.07);
  if(smash)beep(1080,.045);
@@ -783,7 +795,7 @@ function launch(from,to,stroke){
 }
 // In the hitter's frame, the divider between the receivers lies along
 // the negative radial axis. Open a landing corridor on the intended side.
-function clearDivider(s,v){
+function clearDivider(s,v,ball){
  const sin=S(base[s.from]),cos=C(base[s.from]);
  const radial=ball.x*sin+ball.z*cos;
  if(radial>.48)return;
@@ -799,8 +811,8 @@ function clearDivider(s,v){
  v.x-=nx*inward;v.z-=nz*inward
 }
 // Integrate drag, gravity and spin at short intervals even on a slow screen.
-function stepBall(s,dt){
- const v=s.velocity,pace=Math.hypot(v.x,v.z),old={...ball};
+function advanceFlight(s,dt,ball){
+ const v=s.velocity,pace=Math.hypot(v.x,v.z);
  const drag=.087*pace,turn=.98*s.side*pace;
  const ax=-v.x*drag-v.z*turn,az=-v.z*drag+v.x*turn;
  const ay=-3.15-clamp(1.44*s.top*pace,-2.2,6)-.05*v.y*Math.abs(v.y);
@@ -808,8 +820,43 @@ function stepBall(s,dt){
  ball.y+=(v.y+.5*ay*dt)*dt;
  v.x+=ax*dt;v.z+=az*dt;v.y+=ay*dt;
  s.side*=Math.exp(-dt*.32);s.top*=Math.exp(-dt*.26);s.age+=dt;
+ clearDivider(s,v,ball);
+}
+function bounce(s,ball){
+   const v=s.velocity;
+   s.bounced=true;ball.y=.035;
+   const forward=clamp(.91+.47*s.top,.31,1.57),sideKick=.53*s.side;
+   const x=v.x*forward-v.z*sideKick;
+   v.z=v.z*forward+v.x*sideKick;v.x=x;
+   v.y=-v.y*(s.smash?.58:.77-.12*s.top);
+   s.side*=.55;s.top*=.47;
+}
+// Forecast a reachable contact on a copy, including spin and the first bounce.
+function readSpin(shot){
+ const s={...shot,velocity:{...shot.velocity}},p={...ball};
+ let best=null;
+ for(let j=0;j<360;j++){
+   advanceFlight(s,1/120,p);
+   const radius=Math.hypot(p.x,p.z);
+   if(p.y<=.035&&s.velocity.y<0){
+     if(s.bounced||radius>1||sector(p)!==s.to)break;
+     bounce(s,p)
+   }
+   if(!s.bounced)continue;
+   if(radius>1.08)break;
+   const angle=Math.atan2(p.x,p.z)-base[s.to];
+   const offset=Math.atan2(S(angle),C(angle));
+   const cost=Math.abs(radius-.91)+Math.max(0,Math.abs(offset)-.78)+Math.max(0,.12-p.y);
+   if(!best||cost<best.cost)best={angle:offset,radius:clamp(radius,.55,.97),cost};
+   if(radius>=.92)break
+ }
+ return best
+}
+function stepBall(s,dt){
+ const v=s.velocity,old={...ball};
+ advanceFlight(s,dt,ball);
  // Only the two nets bounding the hitter's own sector can stop a shot.
- clearDivider(s,v);
+
  const radius=Math.hypot(ball.x,ball.z);
  if(radius<=1&&sector(old)===s.from&&sector(ball)!==s.from&&ball.y<.129){
    burst(ball,'#fff');point(s.bounced?s.from:s.to);return
@@ -817,21 +864,15 @@ function stepBall(s,dt){
  if(ball.y<=.035&&v.y<0){
    if(s.bounced){point(s.from);return}
    if(radius>1||sector(ball)!==s.to){point(s.to);return}
-   s.bounced=true;ball.y=.035;
-   // Topspin drives through the table, backspin checks the bounce.
-   const forward=clamp(.91+.47*s.top,.31,1.57),sideKick=.53*s.side;
-   const x=v.x*forward-v.z*sideKick;
-   v.z=v.z*forward+v.x*sideKick;v.x=x;
-   v.y=-v.y*(s.smash?.58:.77-.12*s.top);
-   s.side*=.55;s.top*=.47;
+   bounce(s,ball);
    beep(800,.045);burst(ball,'#fff')
  }
  if(s.bounced){
    if(s.to===0){
      attempt();if(pending||shot!==s)return
    }
-   else if(s.canReturn&&radius>=.83-.05*ai.read){
-     const reach=polar(base[s.to]+pos[s.to],.94);
+   else if(s.canReturn&&radius>=(s.plan?s.plan.radius-.16:.83-.05*ai.read)){
+     const reach=polar(base[s.to]+pos[s.to],s.plan?.radius??.94);
      if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius+(s.from?.045*ai.control:0)-.046*s.power-.036*s.difficultySpin&&ball.y<.49){
        launch(s.to,aiTarget(s.to));return
      }
@@ -947,16 +988,20 @@ function update(dt){
    if(i===j){
      aim=pos[j];
      if(s.age>=s.reaction){
-       // Estimate the crossing of the paddle arc from the live ball velocity.
-       const v=s.velocity,p=v.x*v.x+v.z*v.z,d=ball.x*v.x+ball.z*v.z;
-       const eta=clamp((Math.sqrt(Math.max(0,d*d+p*(.94**2-ball.x**2-ball.z**2)))-d)/p,0,.65);
-       const x=ball.x+v.x*eta,z=ball.z+v.z*eta;
-       const angle=Math.atan2(x,z)-base[j];
-       const delta=Math.atan2(S(angle-s.a),C(angle-s.a));
-       aim=s.a+clamp(delta,-.38,.38)*ai.read*(s.bounced?1:.52)+s.error;
+       if(s.plan)aim=s.plan.angle+s.error;
+       else{
+         // Estimate the crossing of the paddle arc from the live ball velocity.
+         const v=s.velocity,p=v.x*v.x+v.z*v.z,d=ball.x*v.x+ball.z*v.z;
+         const eta=clamp((Math.sqrt(Math.max(0,d*d+p*(.94**2-ball.x**2-ball.z**2)))-d)/p,0,.65);
+         const x=ball.x+v.x*eta,z=ball.z+v.z*eta;
+         const angle=Math.atan2(x,z)-base[j];
+         const delta=Math.atan2(S(angle-s.a),C(angle-s.a));
+         aim=s.a+clamp(delta,-.38,.38)*ai.read*(s.bounced?1:.52)+s.error;
+       }
      }
    }
-   pos[j]=clamp(pos[j]+clamp(aim-pos[j],-dt*s.reach,dt*s.reach),-.76,.76)
+   const limit=s.plan ? .96 : .76;
+   pos[j]=clamp(pos[j]+clamp(aim-pos[j],-dt*s.reach,dt*s.reach),-limit,limit)
  }
  const steps=Math.ceil(dt*180);
  for(let n=0;n<steps&&phase==='play'&&shot===s&&!pending;n++)stepBall(s,dt/steps);
@@ -1047,7 +1092,12 @@ function stroke(e){
    const a=history[i-1],b=history[i];
    area+=(a.x-x)*(b.y-y)-(a.y-y)*(b.x-x)
  }
- const curve=clamp(3.4*area/(travel*travel+.018),-1,1);
+ // A loop has a tiny chord but a long path. Normalize by the path so
+ // circling in place cannot accumulate unlimited spin before contact.
+ let distance=0,lastPoint=first;
+ for(const p of history){distance+=Math.hypot(p.x-lastPoint.x,p.y-lastPoint.y);lastPoint=p}
+ distance+=Math.hypot(x-lastPoint.x,y-lastPoint.y);
+ const curve=clamp(3.4*area/(distance*distance+.018),-1,1);
  history.push({x,y,t:e.timeStamp});Object.assign(bat,{x,y,vx,vy});
  const recentSpeed=Math.hypot(x-tail.x,y-tail.y)/span;
  strokes.push({px,py,x,y,vx,vy,speed,recentSpeed,travel,curve,time:now});attempt()
