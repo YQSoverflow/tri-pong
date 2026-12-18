@@ -24,11 +24,26 @@ canvas{cursor:crosshair}
 #callouts{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .callout{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;font:italic 1000 clamp(34px,12vmin,86px)/1.15 Arial,sans-serif;letter-spacing:.02em;color:#fff8cd;paint-order:stroke fill;-webkit-text-stroke:.105em #50172b;text-shadow:0 .085em #b6220b,0 0 .32em #ff521c}
 .callout strong{color:#ffe048;font-size:1.12em}
-.special{display:block;margin-top:.18em;font-size:min(7.8vw,9vmin,64px);-webkit-text-stroke:.12em #191335;text-shadow:0 .08em #241047,0 0 .32em currentColor}
-.callout.legend{font-size:clamp(25px,8.5vmin,64px)}
+.callout.legend{font-size:clamp(20px,6vmin,40px);isolation:isolate;--glow:#ffe44e;line-height:1.27}
+.legend::before{content:"";position:absolute;inset:-3% -45%;z-index:-1;transform:skewX(-23deg);background:linear-gradient(90deg,transparent,#100720de 26% 74%,transparent);border-block:2px solid var(--glow);box-shadow:0 0 22px var(--glow);clip-path:polygon(0 18%,26% 9%,12% 0,100% 0,91% 31%,100% 29%,80% 86%,90% 100%,0 100%,18% 75%,0 78%)}
+.special{display:block;font-size:min(12.6vw,12vmin,94px);letter-spacing:.01em;color:var(--glow);-webkit-text-stroke:.11em #220f37;text-shadow:0 .065em #a11f35,0 .105em #350625,0 0 .33em var(--glow)}
+.legend .seal{display:inline-block;vertical-align:middle;margin-right:.42em;padding:.04em .27em;color:white;background:#d91235;border:2px solid #fff1be;border-radius:4px;transform:rotate(-7deg);font-style:normal;text-shadow:none;-webkit-text-stroke:0;box-shadow:0 0 14px #ff2626}
+.artburst{position:fixed;inset:0;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse,transparent 32%,#06031caa);animation:flashOut .62s ease-out forwards}
+.artburst::before{content:"";position:absolute;inset:-55%;background:repeating-conic-gradient(transparent 0deg 6deg,var(--glow) 6.3deg,transparent 6.6deg 11deg,#fff 11.3deg,transparent 11.6deg 19deg);mask-image:radial-gradient(ellipse,transparent 19%,black 42%);animation:rush .59s ease-out forwards}
+@keyframes rush{from{transform:scale(.68) rotate(-6deg)}to{transform:scale(1.46) rotate(5deg)}}
+@keyframes flashOut{0%{opacity:.22}16%{opacity:.9}100%{opacity:0}}
+@keyframes unleash{
+ 0%{transform:translate(-50%,-50%) rotate(-6deg) scale(1.75);opacity:0}
+ 10%{transform:translate(-50%,-50%) rotate(-4deg) scale(.94);opacity:1}
+ 15%{transform:translate(-50%,-54%) rotate(-4deg) scale(1.05)}
+ 28%{transform:translate(-50%,calc(-50% - 9vh)) rotate(-4deg);opacity:1}
+ 65%{transform:translate(-50%,calc(-50% - 18vh)) rotate(-4deg);opacity:1}
+ 100%{transform:translate(-50%,calc(-50% - 34vh)) rotate(-4deg) scale(.84);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){.artburst{display:none}}
 @media(prefers-reduced-motion:no-preference){
  .callout{animation:rise .95s ease-out both}
- .legend{animation-duration:1.18s}
+ .callout.legend{animation:unleash 1.32s ease-out both}
  @keyframes rise{
   0%{transform:translate(-50%,-50%) scale(.55);opacity:0}
   12%{transform:translate(-50%,calc(-50% - 2vh)) scale(1.1);opacity:1}
@@ -297,13 +312,20 @@ function showStroke(s){
  if(s.art){
    pop.classList.add('legend');
    const title=document.createElement('span');
-   title.className='special';title.style.color=s.art.color;
-   title.textContent='奥义 · '+s.art.name;
+   const flare=document.createElement('div');
+   flare.className='artburst';
+   for(const el of [pop,flare])el.style.setProperty('--glow',s.art.color);
+   callouts.prepend(flare);
+   setTimeout(()=>flare.remove(),650);
+   const seal=document.createElement('span');
+   seal.className='seal';seal.textContent='奥义';
+   pop.prepend(seal);
+   title.className='special';title.textContent=s.art.name;
    pop.append(title)
  }
  callouts.append(pop);
  pop.onanimationend=()=>pop.remove();
- setTimeout(()=>pop.remove(),s.art?1220:990)
+ setTimeout(()=>pop.remove(),s.art?1360:990)
 }
 const smashSpeed=2.15;
 function sector(p){
@@ -315,11 +337,11 @@ const levels=document.querySelector('#levels');
 const level=document.querySelector('#level');
 // Calibrated against accurate returns. No rally length forces a missed shot.
 const profiles=[
- {delay:.081,jitter:.12,pace:1.98,spread:.64,radius:.219,read:.62,attack:.12,tempo:0},
- {delay:.071,jitter:.11,pace:2.16,spread:.60,radius:.225,read:.86,attack:.30,tempo:.06},
- {delay:.065,jitter:.10,pace:2.26,spread:.57,radius:.225,read:.93,attack:.47,tempo:.11},
- {delay:.058,jitter:.09,pace:2.39,spread:.54,radius:.228,read:.98,attack:.60,tempo:.14},
- {delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16}
+ {artRate:.10/3,skill:1.01,specialDefense:0.27,control:0,delay:.081,jitter:.12,pace:1.98,spread:.64,radius:.219,read:.62,attack:.12,tempo:0},
+ {artRate:.06,skill:1.088,specialDefense:0.235,control:0,delay:.071,jitter:.11,pace:2.16,spread:.60,radius:.225,read:.86,attack:.30,tempo:.06},
+ {artRate:.09,skill:1.17,specialDefense:0.214,control:0.25,delay:.065,jitter:.10,pace:2.26,spread:.57,radius:.225,read:.93,attack:.47,tempo:.11},
+ {artRate:.12,skill:1.22,specialDefense:0.208,control:0.53,delay:.058,jitter:.09,pace:2.39,spread:.54,radius:.228,read:.98,attack:.60,tempo:.14},
+ {artRate:.15,skill:1.46,specialDefense:0.202,control:1,delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16}
 ];
 const tierNames=Array.from(level.options,o=>o.textContent);
 let ai,currentTier=0,unlocked=0;
@@ -371,13 +393,13 @@ const techniques={
 const aura=['#ffe44e','#61ffff','#ff71ef'];
 
 function rollArt(style,human){
- if(Math.random()>=(human?.10:.05))return null;
+ if(Math.random()>=(human?.10:ai.artRate))return null;
  const id=Math.floor(Math.random()*3);
  return {id,name:techniques[style][id],color:aura[id],speed:[1.23,1.14,1.19][id],spin:[1.22,1.5,1.36][id]};
 }
 function announce(s){
  const art=s.art;
- beep(1250,.18);burst(ball,art.color);
+ beep(1250,.18);beep(96,.32);burst(ball,art.color);
 }
 function drawArt(s,x,y,r){
  const {color,id}=s.art;
@@ -429,14 +451,17 @@ function launch(from,to,stroke){
  // Drive into the open side, occasionally wrong-foot a moving player.
  const predicted=bat.x+bat.vx*.06;
  const wing=Math.abs(predicted)>.12&&Math.random()<.76?-Math.sign(predicted):Math.random()<.5?-1:1;
- const a=human?stroke.angle:attack?wing*(.20+Math.random()*.24):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86);
+ const a=human?stroke.angle:(attack?wing*(.20+Math.random()*.24):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86))*(1-.55*ai.control);
  const end=polar(base[to]+a,.94),dx=end.x-ball.x,dz=end.z-ball.z;
  const distance=Math.hypot(dx,dz);
  // Aim the initial velocity only. No endpoint constraint after launch.
  const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,top));
  const rallyPace=distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
  const botPace=smash?2.44+ai.attack*.54:rallyPace*(style==='快攻'?1.24:style==='推挡'?.92:style==='下旋球'?.83:1);
- const speed=(human?pace:botPace)*(art?.speed??1);
+ const rawSpeed=(human?pace:botPace)*(art?.speed??1);
+ // Higher tiers trade speed for net clearance when they contact a low ball.
+ const minFlight=1.16+Math.max(0,-top)*.28;
+ const speed=human||smash?rawSpeed:rawSpeed-ai.control*Math.max(0,rawSpeed-distance/minFlight);
  const depth=human?(smash?.84:.76+.09*power-.065*top):smash?.84:.76+.045*Math.random();
  const time=clamp(distance*depth/speed,.135,1.21);
  const gravity=3.15;
@@ -448,8 +473,11 @@ function launch(from,to,stroke){
  const yaw=Math.atan2(dx,-dz)-side*.405*distance;
  const velocity={x:S(yaw)*speed,z:-C(yaw)*speed,y:vy};
  shot={from,to,a,art,style,difficultySpin,origin:{...ball},age:0,velocity,side,top,smash,power,bounced:false,
-   reaction:ai.delay+.06*difficultySpin+Math.random()*ai.jitter,reach:ai.pace+Math.random()*.56,
-   error:ai.spread*(Math.random()-.5)*(.24+.17*power+.35*difficultySpin+Math.min(.14,chain*.014))};
+   // Roll once per incoming special, never once per frame.
+   canReturn:from!==0||!art||Math.random()<ai.specialDefense,
+   reaction:(ai.delay+.06*difficultySpin+Math.random()*ai.jitter)/ai.skill,
+   reach:(ai.pace+Math.random()*.56)*ai.skill,
+   error:ai.spread/ai.skill*(Math.random()-.5)*(.24+.17*power+.35*difficultySpin+Math.min(.14,chain*.014))};
  swings[from]=1;chain++;spin=Math.abs(side)>.38?side:top;strokes.length=0;trail=[];
  beep(smash?176:390+power*380,smash?.16:.07);
  if(smash)beep(1080,.045);
@@ -511,9 +539,9 @@ function stepBall(s,dt){
    if(s.to===0){
      attempt();if(pending||shot!==s)return
    }
-   else if(radius>=.83-.05*ai.read){
+   else if(s.canReturn&&radius>=.83-.05*ai.read){
      const reach=polar(base[s.to]+pos[s.to],.94);
-     if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius-.046*s.power-.036*s.difficultySpin&&ball.y<.49){
+     if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius+(s.from?.045*ai.control:0)-.046*s.power-.036*s.difficultySpin&&ball.y<.49){
        launch(s.to,aiTarget(s.to));return
      }
    }
