@@ -21,19 +21,30 @@ canvas{cursor:crosshair}
 #levels:after{content:'▾';position:absolute;right:15px;top:8px;color:#baff54;pointer-events:none}
 @media(orientation:landscape){#levels{top:auto;bottom:6%;left:auto;right:3%;transform:none}}
 @media(orientation:portrait) and (max-height:680px){#levels{top:105px}#msg{top:26%}}
-#combo{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);white-space:nowrap;font:italic 1000 clamp(24px,6vmin,42px) Arial,sans-serif;color:#fff8cd;text-shadow:0 3px #b6220b,0 0 12px #ff521c,0 0 25px #ff271c;pointer-events:none}
-#combo strong{color:#ffe048;font-size:1.22em}
-@media(orientation:landscape){#combo{left:auto;right:0;top:calc(100% + 6px);transform:none;font-size:23px}}
-#art{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 155px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 24px;pointer-events:none;font:italic 900 clamp(14px,4vw,21px) Arial,sans-serif;letter-spacing:1px;background:linear-gradient(90deg,transparent,#110c32ee 14% 86%,transparent);text-shadow:0 0 10px currentColor}
-@media(orientation:landscape){#art{top:16%;left:22%;font-size:14px}}
+#callouts{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.callout{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;font:italic 1000 clamp(34px,12vmin,86px)/1.15 Arial,sans-serif;letter-spacing:.02em;color:#fff8cd;paint-order:stroke fill;-webkit-text-stroke:.105em #50172b;text-shadow:0 .085em #b6220b,0 0 .32em #ff521c}
+.callout strong{color:#ffe048;font-size:1.12em}
+.special{display:block;margin-top:.18em;font-size:min(7.8vw,9vmin,64px);-webkit-text-stroke:.12em #191335;text-shadow:0 .08em #241047,0 0 .32em currentColor}
+.callout.legend{font-size:clamp(25px,8.5vmin,64px)}
+@media(prefers-reduced-motion:no-preference){
+ .callout{animation:rise .95s ease-out both}
+ .legend{animation-duration:1.18s}
+ @keyframes rise{
+  0%{transform:translate(-50%,-50%) scale(.55);opacity:0}
+  12%{transform:translate(-50%,calc(-50% - 2vh)) scale(1.1);opacity:1}
+  25%{transform:translate(-50%,calc(-50% - 6vh));opacity:1}
+  54%{transform:translate(-50%,calc(-50% - 14vh));opacity:.95}
+  100%{transform:translate(-50%,calc(-50% - 32vh)) scale(.85);opacity:0}
+ }
+}
 </style>
 <canvas></canvas>
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
-<section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section><div id="combo" role="status"></div></header>
+<section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section></header>
 <nav id="levels"><select id="level" aria-label="AI 难度">
 <option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
 </select></nav>
-<div id="art" hidden></div><div id="msg"></div><footer><div id="pad"></div></footer>
+<div id="callouts" role="status"></div><div id="msg"></div><footer><div id="pad"></div></footer>
 <script>
 'use strict';
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pad=document.querySelector('#pad'),msg=document.querySelector('#msg'),scores=document.querySelectorAll('b');
@@ -274,13 +285,25 @@ function beep(freq,len=.07){
 function burst(p,col){const [x,y]=view(p);for(let j=0;j<14;j++)particles.push({x,y,a:T*j/14,t:.28,col})}
 const bat={x:.12,y:.68,tilt:-.28,vx:0,vy:0},strokes=[];
 let feedback=0,spin=0,pending=null;
-const combo=document.querySelector('#combo');
+const callouts=document.querySelector('#callouts');
 let smashCount=0;
-function showStroke(style){
- smashCount=style==='扣杀'?smashCount+1:0;
- combo.textContent=style+'！';
- if(smashCount>1)combo.innerHTML='扣杀 <strong>× '+smashCount+'</strong>';
- if(combo.animate)combo.animate([{scale:'1.38',opacity:.5},{scale:'1',opacity:1,offset:.14},{opacity:1,offset:.76},{opacity:0}],{duration:1100,fill:'forwards'});
+function showStroke(s){
+ const human=s.from===0;
+ if(human)smashCount=s.smash?smashCount+1:0;
+ const pop=document.createElement('div');
+ pop.className='callout';
+ pop.textContent=(human?'':names[s.from]+' · ')+s.style+'！';
+ if(human&&smashCount>1)pop.innerHTML='扣杀 <strong>× '+smashCount+'</strong>';
+ if(s.art){
+   pop.classList.add('legend');
+   const title=document.createElement('span');
+   title.className='special';title.style.color=s.art.color;
+   title.textContent='奥义 · '+s.art.name;
+   pop.append(title)
+ }
+ callouts.append(pop);
+ pop.onanimationend=()=>pop.remove();
+ setTimeout(()=>pop.remove(),s.art?1220:990)
 }
 const smashSpeed=2.15;
 function sector(p){
@@ -346,7 +369,7 @@ const techniques={
  '推挡':['蒋澎龙加力推','马琳减力挡','刘国梁反手推挡']
 };
 const aura=['#ffe44e','#61ffff','#ff71ef'];
-const banner=document.querySelector('#art');
+
 function rollArt(style,human){
  if(Math.random()>=(human?.10:.05))return null;
  const id=Math.floor(Math.random()*3);
@@ -354,10 +377,6 @@ function rollArt(style,human){
 }
 function announce(s){
  const art=s.art;
- banner.textContent=names[s.from]+' · '+s.style+'　奥义 · '+art.name;
- banner.style.color=art.color;
- banner.hidden=false;
- banner.animate?.([{opacity:0,scale:'1.32'},{opacity:1,scale:'1',offset:.12},{opacity:1,offset:.77},{opacity:0}],{duration:1350,fill:'forwards'});
  beep(1250,.18);burst(ball,art.color);
 }
 function drawArt(s,x,y,r){
@@ -388,8 +407,8 @@ function botStroke(attack){
  return {side:0,top:0,power:roll<.92?.8:.42};
 }
 function ready(){
- banner.hidden=true;
- levels.hidden=score.some(Boolean);pending=null;smashCount=0;combo.textContent='';
+ callouts.replaceChildren();
+ levels.hidden=score.some(Boolean);pending=null;smashCount=0;
  pos[1]=pos[2]=0;phase='ready';msg.textContent='';chain=0;trail=[];strokes.length=0;feedback=0;spin=0;
  ball=polar(0,.89,.26);drag=null;
  Object.assign(bat,{x:.12,y:.68,tilt:-.28,vx:0,vy:0});
@@ -435,10 +454,11 @@ function launch(from,to,stroke){
  beep(smash?176:390+power*380,smash?.16:.07);
  if(smash)beep(1080,.045);
  burst(ball,smash?'#ff6a25':colors[from]);phase='play';msg.textContent='';
+ if(human||art)showStroke(shot);
  if(art)announce(shot);
  if(human){
    feedback=smash?.85:.65;pad.style.color=smash?'#ff9079':'';
-   showStroke(style);
+
    hint('力量  ·  '+Math.round(100*power)+'%');
  }else if(feedback<=0){hint('')}
 }
