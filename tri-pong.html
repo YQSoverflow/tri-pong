@@ -321,12 +321,15 @@ function difficulty(n){
  }
  refreshLevels()
 }
-function unlockNext(){
- if(currentTier!==unlocked||unlocked>=profiles.length-1)return '';
- unlocked++;
- try{localStorage.setItem('triPongUnlocked',Math.max(unlocked,readTier('triPongUnlocked')))}catch{}
- refreshLevels();
- return '已解锁 '+tierNames[unlocked]+' · 轻触再来'
+const promotions=['晋级中国省队','晋级中国国家队','入选亚运会','入选奥运会'];
+function promote(){
+ const message=promotions[currentTier];
+ if(!message)return '';
+ const next=currentTier+1;
+ unlocked=Math.max(unlocked,next,readTier('triPongUnlocked'));
+ try{localStorage.setItem('triPongUnlocked',unlocked)}catch{}
+ difficulty(next);
+ return message
 }
 unlocked=readTier('triPongUnlocked');
 difficulty(Math.min(unlocked,readTier('triPongTier')));
@@ -501,9 +504,13 @@ function point(i){
  smashCount=0;
  score[i]++;scores[[1,0,2][i]].textContent=score[i];phase=score[i]>=5?'end':'point';wait=1.3;
  msg.style.color=colors[i];msg.textContent=names[i]+(phase==='end'?' 获胜！':' +1');
- levels.hidden=phase!=='end';
- const unlock=phase==='end'&&i===0?unlockNext():'';
- hint(phase==='end'?(unlock||'轻触再来'):'回合  '+chain);beep(phase==='end'?900:320,.3)
+ const promotion=phase==='end'&&i===0?promote():'';
+ levels.hidden=phase!=='end'||!!promotion;
+ if(promotion){
+   msg.textContent=promotion;msg.style.color='#ffde69';
+   msg.animate?.([{scale:'1.4',opacity:.2},{scale:'1',opacity:1}],{duration:320});
+ }
+ hint(promotion?'轻触继续':phase==='end'?'轻触再来':'回合  '+chain);beep(phase==='end'?900:320,.3)
 }
 function returnStroke(m,off,vertical){
  const up=-m.vy/m.speed,lateral=m.vx/m.speed;
