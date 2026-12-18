@@ -68,6 +68,7 @@ canvas{cursor:crosshair}
 #result strong{display:block;font:italic 900 2.15em Arial}
 #result div:nth-child(2) strong{color:#ffe979;font-size:2.8em}
 #win button{cursor:pointer;font:900 4.6em Arial;color:#4b210e;border:.09em solid #fff2a6;border-radius:2em;background:linear-gradient(#fff39c,#ffb72d);width:11em;padding:.5em 0;box-shadow:0 .17em #bc5009;margin-bottom:.42em}
+#win #enterLabs{width:15em;background:linear-gradient(120deg,#142b44,#152038);color:#84ffeb;border-color:#55ffe6;box-shadow:0 0 1em #00ebd455;letter-spacing:.03em}
 #win i{position:absolute;top:-6%;width:1.4em;height:3em;animation:shower 3s linear infinite;pointer-events:none}
 @keyframes rays{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @keyframes slamWin{0%{transform:scale(1.6) rotate(-9deg);opacity:0}50%{transform:scale(.91);opacity:1}80%{transform:scale(1.04)}100%{transform:scale(1)}}
@@ -78,7 +79,7 @@ canvas{cursor:crosshair}
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
 <section><div style="color:#43ecff"><span id="leftName"></span><b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597"><span id="rightName"></span><b>0</b></div></section></header>
 <nav id="levels"><select id="level" aria-label="AI 难度">
-<option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
+<option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option><option hidden>PrestoLabs</option>
 </select></nav>
 <div id="callouts" role="status"></div><div id="msg"></div><footer><div id="pad"></div></footer>
 <dialog id="win" aria-labelledby="victory">
@@ -94,6 +95,7 @@ canvas{cursor:crosshair}
 </svg>
 <h2 id="victory">获胜！</h2><h3 id="advance"></h3>
 <p id="matchTier"></p><div id="result"></div>
+<button id="enterLabs" hidden>进入神秘公司 · PrestoLabs</button>
 <button id="continueGame">继续挑战</button>
 </article></dialog>
 <script>
@@ -129,9 +131,9 @@ function drawVenue(){
  function text(str,x,y,size,col){
    g.save();g.translate(x,y);g.scale(size/64,size/64);g.fillStyle=col;g.font='900 64px Arial,sans-serif';g.textAlign='center';g.fillText(str,0,0);g.restore()
  }
- const accent=['#ffda98','#5de1ff','#ffc44d','#ff9ace','#ffe196'][n];
- const wall=['#af7143','#17386c','#79162c','#563091','#101e51'][n];
- const floor=['#db9454','#287dae','#ae2940','#6230af','#145395'][n];
+ const accent=['#ffda98','#5de1ff','#ffc44d','#ff9ace','#ffe196','#63ffe0'][n];
+ const wall=['#af7143','#17386c','#79162c','#563091','#101e51','#09172a'][n];
+ const floor=['#db9454','#287dae','#ae2940','#6230af','#145395','#124451'][n];
  rect(-W,roof,W*2,-roof+.02,fade(roof,-roof,['#060c26',wall]));
  const available=(H-(h<=600&&w>h?44:102))/k;
  const fit=clamp(available/1.05,.34,1);
@@ -172,6 +174,28 @@ function drawVenue(){
    }
    for(let j=-1;j<=1;j++)rect(-W,-1+j*.09,W*2,.02,'#27394b');
    for(let x=-W;x<W;x+=.24)line([[x,-.91],[x+.12,-1.09],[x+.24,-.91]],'#263649',.014);
+ }else if(n===5){
+   // Night shift. A skyline behind the glass and glowing market terminals.
+   rect(-W,roof,2*W,-roof,fade(roof,-roof,['#040a1d','#174359','#47bfa9']));
+   for(let x=-W;x<W;x+=.12){
+     const y=-.35-rand()*.6;
+     rect(x,y,.122,-y,'#0c2035');
+     for(let j=y+.02;j<-.25;j+=.04)for(let col=0;col<3;col++)
+       if(rand()<.45)rect(x+.014+col*.033,j,.018,.011,rand()<.8?'#468498':'#ffcc80')
+   }
+   for(let j=-Math.ceil(W/.49);j<=W/.49;j++)rect(j*.49-.012,roof,.024,-roof,wall);
+   rect(-.51,-.85,1.02,.27,'#061523ee');
+   g.shadowColor=accent;g.shadowBlur=10;
+   text('PrestoLabs',0,-.66,.15,accent);g.shadowBlur=0;
+   for(let j=-Math.ceil(W/.44);j<=W/.44;j++){
+     const x=j*.44-.21;rect(x,-.4,.42,.27,'#061220');
+     let y=-.27;
+     for(let m=0;m<22;m++){
+       const v=clamp(y+.08*(rand()-.5),-.37,-.17),t=x+.018+m*.018;
+       line([[t,y],[t+.018,v]],v<y?accent:'#ff658b',.008);y=v
+     }
+   }
+   rect(-W,-.13,2*W,.13,wall);rect(-W,-.13,2*W,.009,accent)
  }else{
    if(n===2){
      rect(-W,-1.65,2*W,1.65,fade(-1.65,1.65,['#330a21','#e03d35','#61091c']));
@@ -274,7 +298,8 @@ function bot(i){
    [i===1?'#154cc6':'#b81f54','#f0ffff'],
    [i===1?'#161b36':'#dd132b','#ffd448'],
    [i===1?'#018d9a':'#9d207c',i===1?'#80ffdf':'#ffba63'],
-   [i===1?'#eff7ff':'#1a1a35','#ffd251']
+   [i===1?'#eff7ff':'#1a1a35','#ffd251'],
+   [i===1?'#132438':'#221c38',i===1?'#5ef5d4':'#ca94ff']
  ][tier];
  c.save();
  const shirt=[[-.14,-.45],[.15,-.45],[.222,-.321],[.135,-.275],[.14,.02],[-.15,.02],[-.13,-.28],[-.23,-.32]];
@@ -292,6 +317,10 @@ function bot(i){
    path([[.03,-.356],[.115,-.356],[.115,-.299],[.03,-.299]],'#ff2434');oval(.055,-.336,.013,.013,trim)
  }else if(tier===3){
    for(let j=0;j<5;j++)path([[-.16,-.14+j*.038],[-.03,-.28+j*.03],[.15,-.34+j*.023]],j%2?trim:col,.019)
+ }else if(tier===5){
+   path([[-.08,-.45],[0,-.17],[.08,-.45]],'#edfaff');
+   path([[0,-.39],[-.023,-.32],[0,-.14],[.023,-.32]],trim);
+   path([[.06,-.255],[.12,-.255],[.12,-.18],[.06,-.18]],trim)
  }else{
    path([[-.21,-.28],[0,-.11],[.21,-.28]],i===1?'#164594':'#df184c',.105);
    path([[-.22,-.36],[0,-.19],[.22,-.36]],trim,.033);
@@ -379,14 +408,17 @@ const opponents=[
  ['徐瑛彬','向鹏'],
  ['林高远','梁靖崑'],
  ['王楚钦','张本智和'],
- ['马龙','樊振东']
+ ['马龙','樊振东'],
+ ['某江','某杨']
 ];
+const playerArtRate=.10, olympics=4, labs=5;
 const profiles=[
  {artRate:.10/3,skill:1.01,specialDefense:0.27,control:0,delay:.081,jitter:.12,pace:1.98,spread:.64,radius:.219,read:.62,attack:.12,tempo:0},
  {artRate:.06,skill:1.088,specialDefense:0.235,control:0,delay:.071,jitter:.11,pace:2.16,spread:.60,radius:.225,read:.86,attack:.30,tempo:.06},
  {artRate:.09,skill:1.17,specialDefense:0.214,control:0.25,delay:.065,jitter:.10,pace:2.26,spread:.57,radius:.225,read:.93,attack:.47,tempo:.11},
  {artRate:.12,skill:1.22,specialDefense:0.208,control:0.53,delay:.058,jitter:.09,pace:2.39,spread:.54,radius:.228,read:.98,attack:.60,tempo:.14},
- {artRate:.15,skill:1.46,specialDefense:0.202,control:1,delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16}
+ {artRate:.15,skill:1.46,specialDefense:0.202,control:1,delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16},
+ {artRate:3*playerArtRate,skill:1.95,specialDefense:.58,control:1,delay:.035,jitter:.05,pace:3.2,spread:.32,radius:.265,read:1,attack:.92,tempo:.21}
 ];
 const tierNames=Array.from(level.options,o=>o.textContent);
 let ai,currentTier=0,unlocked=0;
@@ -400,6 +432,7 @@ function readTier(key){
 function refreshLevels(){
  Array.from(level.options).forEach((opt,i)=>{
    opt.disabled=i>unlocked;
+   opt.hidden=i===labs&&opt.disabled;
    opt.textContent=tierNames[i]+(opt.disabled?' 🔒':'');
  });
  level.selectedIndex=currentTier;
@@ -418,10 +451,11 @@ function difficulty(n){
 const promotions=['晋级中国省队','晋级中国国家队','入选亚运会','入选奥运会'];
 function promote(){
  const message=promotions[currentTier];
- if(!message)return '';
+ if(!message&&currentTier!==olympics)return '';
  const next=currentTier+1;
  unlocked=Math.max(unlocked,next,readTier('triPongUnlocked'));
  try{localStorage.setItem('triPongUnlocked',unlocked)}catch{}
+ if(!message)return ''; // The secret match is optional.
  difficulty(next);
  return message
 }
@@ -680,7 +714,7 @@ function comet(s,samples,opacity){
 }
 
 function rollArt(style,human){
- if(Math.random()>=(human?.10:ai.artRate))return null;
+ if(Math.random()>=(human?playerArtRate:ai.artRate))return null;
  const id=Math.floor(Math.random()*3);
  return {id,name:techniques[style][id],color:cometColors[style][id][0],speed:1.5,spin:2};
 }
@@ -709,9 +743,11 @@ function drawArt(s,x,y,r){
 function botStroke(attack){
  const roll=Math.random(),sign=Math.random()<.5?-1:1;
  const power=.4+.4*Math.random();
+ // Prefer topspin over risky backspin and keep doubled side spin on the table.
+ const aggressive=currentTier===labs;
  if(attack&&roll<.32&&ball.y>.085)return {smash:true,power:.85,top:.43,side:0};
- if(roll<.43)return {side:sign*(.69+.21*Math.random()),top:.09,power};
- if(roll<.62)return {side:0,top:.86,power};
+ if(roll<.43)return {side:sign*(aggressive ? .58+.12*Math.random() : .69+.21*Math.random()),top:.09,power};
+ if(roll<(aggressive ? .755 : .62))return {side:0,top:.86,power};
  if(roll<.79)return {side:0,top:-.78,power};
  return {side:0,top:0,power:roll<.92?.8:.42};
 }
@@ -884,6 +920,8 @@ const win=document.querySelector('#win'),nextGame=document.querySelector('#conti
 function restart(){
  particles=[];score.fill(0);scores.forEach(b=>b.textContent=0);ready()
 }
+const enterLabs=document.querySelector('#enterLabs');
+enterLabs.onclick=()=>{difficulty(labs);win.close()};
 nextGame.onclick=()=>win.close();
 win.onclose=restart;
 function celebrate(){
@@ -895,8 +933,9 @@ function celebrate(){
    row.append(value);result.append(row)
  }
  document.querySelector('#matchTier').textContent=tierNames[currentTier]+' · 最终比分';
+ enterLabs.hidden=currentTier!==olympics;
  const promotion=promote();
- document.querySelector('#advance').textContent=promotion||'奥运冠军';
+ document.querySelector('#advance').textContent=promotion||(currentTier===labs?'征服 PrestoLabs':'奥运冠军');
  nextGame.textContent=promotion?'继续挑战':'再来一局';
  drag=null;levels.hidden=true;callouts.replaceChildren();msg.textContent='';hint('');
  const confetti=document.querySelector('#confetti');
