@@ -308,6 +308,23 @@ function launch(from,to,stroke){
    hint('力量  ·  '+Math.round(100*power)+'%');
  }else if(feedback<=0){hint('')}
 }
+// In the hitter's frame, the divider between the receivers lies along
+// the negative radial axis. Open a landing corridor on the intended side.
+function clearDivider(s,v){
+ const sin=S(base[s.from]),cos=C(base[s.from]);
+ const radial=ball.x*sin+ball.z*cos;
+ if(radial>.48)return;
+ const sign=S(base[s.to]-base[s.from])>0?1:-1;
+ const nx=sign*cos,nz=-sign*sin;
+ const gap=ball.x*nx+ball.z*nz;
+ if(gap>=.14)return;
+ const t=clamp((.48-radial)/.48,0,1);
+ const edge=-.84+.98*t*t*(3-2*t);
+ if(gap>=edge)return;
+ ball.x+=nx*(edge-gap);ball.z+=nz*(edge-gap);
+ const inward=Math.min(0,v.x*nx+v.z*nz);
+ v.x-=nx*inward;v.z-=nz*inward
+}
 // Integrate drag, gravity and spin at short intervals even on a slow screen.
 function stepBall(s,dt){
  const v=s.velocity,pace=Math.hypot(v.x,v.z),old={...ball};
@@ -318,8 +335,10 @@ function stepBall(s,dt){
  ball.y+=(v.y+.5*ay*dt)*dt;
  v.x+=ax*dt;v.z+=az*dt;v.y+=ay*dt;
  s.side*=Math.exp(-dt*.32);s.top*=Math.exp(-dt*.26);s.age+=dt;
+ // Only the two nets bounding the hitter's own sector can stop a shot.
+ clearDivider(s,v);
  const radius=Math.hypot(ball.x,ball.z);
- if(radius<=1&&sector(old)!==sector(ball)&&ball.y<.129){
+ if(radius<=1&&sector(old)===s.from&&sector(ball)!==s.from&&ball.y<.129){
    burst(ball,'#fff');point(s.bounced?s.from:s.to);return
  }
  if(ball.y<=.035&&v.y<0){
