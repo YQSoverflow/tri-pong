@@ -9,7 +9,7 @@ header,footer,#msg{position:fixed;left:50%;transform:translateX(-50%);pointer-ev
 header{top:max(16px,env(safe-area-inset-top));width:min(92%,580px)}
 h1{font:italic 1000 20px Arial;margin:0 0 12px;letter-spacing:1px}em{color:#acff53}small{font:700 11px Arial;letter-spacing:2px;color:#c4c8e5;margin-left:10px}
 section{display:flex;gap:7px}
-section div{flex:1;background:#0d112acc;border:1px solid #ffffff26;border-bottom:3px solid currentColor;border-radius:9px;display:flex;align-items:center;justify-content:space-around;padding:5px;font-size:13px;font-weight:bold}
+section div{white-space:nowrap;flex:1;background:#0d112acc;border:1px solid #ffffff26;border-bottom:3px solid currentColor;border-radius:9px;display:flex;align-items:center;justify-content:space-around;padding:5px;font-size:13px;font-weight:bold}
 b{color:white;font:italic 900 25px Arial}
 #msg{top:25%;font:bold italic clamp(20px,4vmin,32px) Arial;white-space:nowrap;text-shadow:0 2px 6px #080924,0 0 20px #091030}
 footer{display:flex;align-items:center;justify-content:center;width:min(86%,740px);bottom:max(5%,env(safe-area-inset-bottom));}
@@ -55,7 +55,7 @@ canvas{cursor:crosshair}
 </style>
 <canvas></canvas>
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
-<section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section></header>
+<section><div style="color:#43ecff"><span id="leftName"></span><b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597"><span id="rightName"></span><b>0</b></div></section></header>
 <nav id="levels"><select id="level" aria-label="AI 难度">
 <option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
 </select></nav>
@@ -64,7 +64,7 @@ canvas{cursor:crosshair}
 'use strict';
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pad=document.querySelector('#pad'),msg=document.querySelector('#msg'),scores=document.querySelectorAll('b');
 const sky=document.createElement('canvas'),g=sky.getContext('2d'),PI=Math.PI,T=2*PI,S=Math.sin,C=Math.cos,clamp=(a,l,h)=>Math.max(l,Math.min(h,a));
-const colors=['#baff54','#44edff','#ff598a'],names=['你','蓝焰','赤星'],base=[0,-T/3,T/3],pos=[0,0,0],swings=[0,0,0],score=[0,0,0];
+const colors=['#baff54','#44edff','#ff598a'],names=['你','',''],base=[0,-T/3,T/3],pos=[0,0,0],swings=[0,0,0],score=[0,0,0];
 let w,h,k,cy,cam=0,now=0,drag=null,phase='ready',ball,shot,chain=0,wait=0,particles=[],trail=[],audio;
 function resize(){
  w=innerWidth;h=innerHeight;k=Math.min(w*.462,h*.48);cy=h*.51;
@@ -336,6 +336,13 @@ function hint(text){if(!text.startsWith('力量'))pad.style.color='';pad.textCon
 const levels=document.querySelector('#levels');
 const level=document.querySelector('#level');
 // Calibrated against accurate returns. No rally length forces a missed shot.
+const opponents=[
+ ['温瑞博','黄友政'],
+ ['徐瑛彬','向鹏'],
+ ['林高远','梁靖崑'],
+ ['王楚钦','张本智和'],
+ ['马龙','樊振东']
+];
 const profiles=[
  {artRate:.10/3,skill:1.01,specialDefense:0.27,control:0,delay:.081,jitter:.12,pace:1.98,spread:.64,radius:.219,read:.62,attack:.12,tempo:0},
  {artRate:.06,skill:1.088,specialDefense:0.235,control:0,delay:.071,jitter:.11,pace:2.16,spread:.60,radius:.225,read:.86,attack:.30,tempo:.06},
@@ -361,7 +368,11 @@ function refreshLevels(){
 }
 function difficulty(n){
  if(Number.isInteger(n)&&n>=0&&n<=unlocked&&(phase==='end'||(phase==='ready'&&!score.some(Boolean)))){
-   currentTier=n;ai=profiles[n];resize();
+   currentTier=n;ai=profiles[n];
+   [names[1],names[2]]=opponents[n];
+   document.querySelector('#leftName').textContent=names[1];
+   document.querySelector('#rightName').textContent=names[2];
+   resize();
    try{localStorage.setItem('triPongTier',n)}catch{}
  }
  refreshLevels()
