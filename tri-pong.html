@@ -25,12 +25,14 @@ canvas{cursor:crosshair}
 #combo{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);white-space:nowrap;font:italic 1000 clamp(24px,6vmin,42px) Arial,sans-serif;color:#fff8cd;text-shadow:0 3px #b6220b,0 0 12px #ff521c,0 0 25px #ff271c;pointer-events:none}
 #combo strong{color:#ffe048;font-size:1.22em}
 @media(orientation:landscape){#combo{left:auto;right:0;top:calc(100% + 6px);transform:none;font-size:23px}}
+#art{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 155px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 24px;pointer-events:none;font:italic 900 clamp(14px,4vw,21px) Arial,sans-serif;letter-spacing:1px;background:linear-gradient(90deg,transparent,#110c32ee 14% 86%,transparent);text-shadow:0 0 10px currentColor}
+@media(orientation:landscape){#art{top:16%;left:22%;font-size:14px}}
 </style>
 <canvas></canvas>
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
 <section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section><div id="combo" role="status"></div></header>
 <nav id="levels" aria-label="AI 难度"><button>普通</button><button>高手</button><button>大师</button></nav>
-<div id="msg"></div><footer><div id="pad"></div></footer>
+<div id="art" hidden></div><div id="msg"></div><footer><div id="pad"></div></footer>
 <script>
 'use strict';
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),pad=document.querySelector('#pad'),msg=document.querySelector('#msg'),scores=document.querySelectorAll('b');
@@ -170,7 +172,58 @@ let selected=1;
 try{const saved=localStorage.getItem('triPongLevel');if(saved!==null&&profiles[+saved])selected=+saved}catch{}
 difficulty(selected);
 [...levels.children].forEach((b,i)=>b.onclick=()=>difficulty(i));
+const techniques={
+ '扣杀':['马龙爆冲','雷霆破空','赤龙贯日'],
+ '侧旋球':['幻影弯刀','风神回廊','紫电蛇行'],
+ '上旋球':['苍龙卷浪','逆流飞瀑','天坠流星'],
+ '下旋球':['寒冰回潮','落叶无声','霜刃断水'],
+ '快攻':['闪电突刺','流光穿云','疾风连弩'],
+ '推挡':['镜花水月','斗转星移','金刚反震']
+};
+const aura=['#ffe44e','#61ffff','#ff71ef'];
+const banner=document.querySelector('#art');
+function rollArt(style,human){
+ if(Math.random()>=(human?.10:.05))return null;
+ const id=Math.floor(Math.random()*3);
+ return {id,name:techniques[style][id],color:aura[id],speed:[1.23,1.14,1.19][id],spin:[1.22,1.5,1.36][id]};
+}
+function announce(s){
+ const art=s.art;
+ banner.textContent=names[s.from]+' · '+s.style+'　奥义 · '+art.name;
+ banner.style.color=art.color;
+ banner.hidden=false;
+ banner.animate?.([{opacity:0,scale:'1.32'},{opacity:1,scale:'1',offset:.12},{opacity:1,offset:.77},{opacity:0}],{duration:1350,fill:'forwards'});
+ beep(1250,.18);burst(ball,art.color);
+}
+function drawArt(s,x,y,r){
+ const {color,id}=s.art;
+ c.save();c.translate(x,y);c.rotate(now*(id===1?-10:9));
+ c.strokeStyle=color;c.shadowColor=color;c.shadowBlur=8;c.lineWidth=2;
+ for(let j=0;j<3+id;j++){
+   c.rotate(T/(3+id));c.beginPath();c.arc(0,0,r*1.65,0,.83);c.stroke();
+   path([[r*1.65,0],[r*2.5,-r*.9],[r*1.46,-r*.28]],color);
+ }
+ if(s.age<.28){
+   const [a,b]=view(s.origin);
+   c.rotate(-now*(id===1?-10:9));c.translate(a-x,b-y);
+   c.globalAlpha=1-s.age/.28;
+   for(let j=0;j<16;j++){
+     c.rotate(PI/8);path([[k*s.age,0],[k*(s.age+.13),0]],color,2)
+   }
+ }
+ c.restore()
+}
+function botStroke(attack){
+ const roll=Math.random(),sign=Math.random()<.5?-1:1;
+ const power=.4+.4*Math.random();
+ if(attack&&roll<.32&&ball.y>.085)return {smash:true,power:.85,top:.43,side:0};
+ if(roll<.43)return {side:sign*(.69+.21*Math.random()),top:.09,power};
+ if(roll<.62)return {side:0,top:.86,power};
+ if(roll<.79)return {side:0,top:-.78,power};
+ return {side:0,top:0,power:roll<.92?.8:.42};
+}
 function ready(){
+ banner.hidden=true;
  levels.hidden=false;pending=null;smashCount=0;combo.textContent='';
  pos[1]=pos[2]=0;phase='ready';msg.textContent='';chain=0;trail=[];strokes.length=0;feedback=0;spin=0;
  ball=polar(0,.89,.26);drag=null;
@@ -180,11 +233,15 @@ function ready(){
 ready();
 function launch(from,to,stroke){
  levels.hidden=true;
- const human=from===0,smash=!!stroke?.smash;
- const attack=!human&&to===0&&Math.random()<ai.attack;
- const power=human?stroke.power:.34+Math.random()*.35;
- const side=human?stroke.side:(Math.random()-.5)*(attack?1.08:.54);
- const top=human?stroke.top:attack?.16+Math.random()*.34:(Math.random()-.5)*.55;
+ const human=from===0,attack=!human&&to===0&&Math.random()<ai.attack;
+ const input=human?stroke:botStroke(attack);
+ const {power,smash=false}=input;
+ const style=smash?'扣杀':Math.abs(input.side)>.45?'侧旋球':input.top<-.35?'下旋球':input.top>.44?'上旋球':power>.68?'快攻':'推挡';
+ const art=rollArt(style,human);
+ const boost=art?.spin??1;
+ const side=input.side*boost;
+ const top=input.top*(smash?1:boost);
+ const difficultySpin=smash?0:Math.max(Math.abs(side),Math.abs(top));
  // Drive into the open side, occasionally wrong-foot a moving player.
  const predicted=bat.x+bat.vx*.06;
  const wing=Math.abs(predicted)>.12&&Math.random()<.76?-Math.sign(predicted):Math.random()<.5?-1:1;
@@ -193,25 +250,29 @@ function launch(from,to,stroke){
  const distance=Math.hypot(dx,dz);
  // Aim the initial velocity only. No endpoint constraint after launch.
  const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,top));
- const speed=human?pace:distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
- const depth=smash?.87:human?.76+.09*power-.065*top:.76+.045*Math.random();
- const time=clamp(distance*depth/speed,.18,1.19);
+ const rallyPace=distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
+ const botPace=smash?2.65+ai.attack*.62:rallyPace*(style==='快攻'?1.24:style==='推挡'?.92:1);
+ const speed=(human?pace:botPace)*(art?.speed??1);
+ const depth=smash?.84:human?.76+.09*power-.065*top:.76+.045*Math.random();
+ const time=clamp(distance*depth/speed,.135,1.21);
  const gravity=3.15;
- const accel=gravity+top*speed*.98;
+ const accel=gravity+clamp(top*speed*1.44,-2.2,6);
  // A brushed topspin shot rises off the face before dipping sharply.
- const vy=(.035-ball.y)/time+.5*accel*time;
- const yaw=Math.atan2(dx,-dz)-side*.26*distance;
+ // Give high-speed and backspin shots enough clearance on short cross-court lines.
+ const clearance=smash||art||top<-.35?.036:0;
+ const vy=(.035-ball.y+clearance)/time+.5*accel*time;
+ const yaw=Math.atan2(dx,-dz)-side*.405*distance;
  const velocity={x:S(yaw)*speed,z:-C(yaw)*speed,y:vy};
- shot={from,to,a,age:0,velocity,side,top,smash,power,bounced:false,
-   reaction:ai.delay+Math.random()*ai.jitter,reach:ai.pace+Math.random()*.56,
-   error:ai.spread*(Math.random()-.5)*(.24+.17*power+.11*Math.abs(side)+Math.min(.14,chain*.014))};
+ shot={from,to,a,art,style,difficultySpin,origin:{...ball},age:0,velocity,side,top,smash,power,bounced:false,
+   reaction:ai.delay+.06*difficultySpin+Math.random()*ai.jitter,reach:ai.pace+Math.random()*.56,
+   error:ai.spread*(Math.random()-.5)*(.24+.17*power+.35*difficultySpin+Math.min(.14,chain*.014))};
  swings[from]=1;chain++;spin=Math.abs(side)>.38?side:top;strokes.length=0;trail=[];
  beep(smash?176:390+power*380,smash?.16:.07);
  if(smash)beep(1080,.045);
  burst(ball,smash?'#ff6a25':colors[from]);phase='play';msg.textContent='';
+ if(art)announce(shot);
  if(human){
    feedback=smash?.85:.65;pad.style.color=smash?'#ff9079':'';
-   const style=smash?'扣杀':Math.abs(side)>.45?'侧旋球':top<-.35?'下旋球':top>.44?'上旋球':power>.68?'快攻':'推挡';
    showStroke(style);
    hint('力量  ·  '+Math.round(100*power)+'%');
  }else if(feedback<=0){hint('')}
@@ -219,9 +280,9 @@ function launch(from,to,stroke){
 // Integrate drag, gravity and spin at short intervals even on a slow screen.
 function stepBall(s,dt){
  const v=s.velocity,pace=Math.hypot(v.x,v.z),old={...ball};
- const drag=.087*pace,turn=.62*s.side*pace;
+ const drag=.087*pace,turn=.98*s.side*pace;
  const ax=-v.x*drag-v.z*turn,az=-v.z*drag+v.x*turn;
- const ay=-3.15-.98*s.top*pace-.05*v.y*Math.abs(v.y);
+ const ay=-3.15-clamp(1.44*s.top*pace,-2.2,6)-.05*v.y*Math.abs(v.y);
  ball.x+=(v.x+.5*ax*dt)*dt;ball.z+=(v.z+.5*az*dt)*dt;
  ball.y+=(v.y+.5*ay*dt)*dt;
  v.x+=ax*dt;v.z+=az*dt;v.y+=ay*dt;
@@ -235,7 +296,7 @@ function stepBall(s,dt){
    if(radius>1||sector(ball)!==s.to){point(s.to);return}
    s.bounced=true;ball.y=.035;
    // Topspin drives through the table, backspin checks the bounce.
-   const forward=.91+.27*s.top,sideKick=.23*s.side;
+   const forward=clamp(.91+.47*s.top,.31,1.57),sideKick=.53*s.side;
    const x=v.x*forward-v.z*sideKick;
    v.z=v.z*forward+v.x*sideKick;v.x=x;
    v.y=-v.y*(s.smash?.58:.77-.12*s.top);
@@ -248,7 +309,7 @@ function stepBall(s,dt){
    }
    else if(radius>=.83-.05*ai.read){
      const reach=polar(base[s.to]+pos[s.to],.94);
-     if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius-.046*s.power&&ball.y<.49){
+     if(Math.hypot(reach.x-ball.x,reach.z-ball.z)<ai.radius-.046*s.power-.036*s.difficultySpin&&ball.y<.49){
        launch(s.to,s.from===0&&Math.random()<ai.other?3-s.to:0);return
      }
    }
@@ -266,12 +327,15 @@ function returnStroke(m,off,vertical){
  const up=-m.vy/m.speed,lateral=m.vx/m.speed;
  const quality=1-.20*clamp(Math.hypot(off,vertical)/.22,0,1);
  const driveSpeed=Math.max(m.speed,m.recentSpeed||0);
- // A fast drive in either direction. A downward chop remains backspin.
- const smash=phase==='play'&&up>-.55&&driveSpeed>=smashSpeed;
+ // A curved brush takes priority over a fast straight drive.
+ const brush=Math.abs(m.curve)>.24;
+ const smash=phase==='play'&&!brush&&up>-.55&&driveSpeed>=smashSpeed;
  const power=smash?clamp(.61+.053*driveSpeed-(1-quality)*.32,.64,1)
-   :clamp((1-Math.exp(-m.speed/4.7))*quality,.10,1);
- const top=smash?clamp(.38+.24*up+(.2-ball.y)*3,.23,1):clamp(1.15*up+.42*vertical-.16,-1,1);
- const side=clamp(1.32*m.curve+.75*lateral+1.13*off,-1,1)*(smash?.28:1);
+   :clamp((1-Math.exp(-driveSpeed/1.48))*quality,.10,1);
+ const top=smash?clamp(.38+.24*up+(.2-ball.y)*3,.23,1)
+   :clamp((brush?1.2:.79)*up+.24*vertical-.08,-1,1);
+ const side=brush?clamp(Math.sign(m.curve)*(.48+.65*Math.abs(m.curve))*(Math.abs(up)>.86?.34:1), -1,1)
+   :clamp(.26*lateral+.46*off,-.4,.4);
  // Cast a ray from the real contact point to the far rim. The outer
  // limits keep horizontal cuts playable within the two opposing sectors.
  const yaw=clamp((smash?.63:.78)*Math.atan2(lateral,.58+.49*Math.max(0,up))+.14*m.curve+.23*off,-1.04,1.04);
@@ -293,7 +357,7 @@ function attempt(){
  if(pending){
    const next=strokes[strokes.length-1];
    if(next&&next.speed>=.48&&Math.max(next.speed,next.recentSpeed)>=smashSpeed){
-     pending.m=next;finishContact()
+     pending.m={...next,curve:pending.m.curve};finishContact()
    }
    return
  }
@@ -351,13 +415,16 @@ function render(dt){
  oval(sx,sy,f*.05,f*.02,'#05091c77');
  hand();
  if(phase==='play'){
- const tint=shot.smash?'#ff6026':Math.abs(shot.side)>.36?'#d189ff':shot.top<-.26?'#58eaff':shot.top>.36?'#aaff58':'#ffdf70';
+ const tint=shot.art?shot.art.color:shot.smash?'#ff6026':Math.abs(shot.side)>.36?'#d189ff':shot.top<-.26?'#58eaff':shot.top>.36?'#aaff58':'#ffdf70';
  trail.push({...ball,time:now});
- while(trail.length&&now-trail[0].time>(shot.smash?.29:.115))trail.shift();
+ while(trail.length&&now-trail[0].time>(shot.art||shot.smash?.29:.18))trail.shift();
   for(let j=1;j<trail.length;j++){
    const fade=j/trail.length;
    const line=[view(trail[j-1]),view(trail[j])];
-   if(shot.smash){
+   if(shot.art){
+     c.globalAlpha=.47*fade;path(line,tint,f*.16*fade);
+     c.globalAlpha=fade;path(line,tint,f*.09*fade);path(line,'#ffffff',f*.029*fade);
+   }else if(shot.smash){
      c.globalAlpha=.48*fade;path(line,'#ff0038',f*.145*fade);
      c.globalAlpha=.97*fade;path(line,'#ff2114',f*.091*fade);
      c.globalAlpha=.92*fade;path(line,'#ffcf65',f*.032*fade);
@@ -368,6 +435,7 @@ function render(dt){
  c.globalAlpha=1;
  }
  const r=.043*f;
+ if(phase==='play'&&shot.art)drawArt(shot,x,y,r);
  c.shadowColor='#ffbb22';c.shadowBlur=12;oval(x,y,r,r,'#ffa920');c.shadowBlur=0;
  oval(x,y-r*.13,r*.91,r*.84,'#ffe74c');oval(x-r*.25,y-r*.4,r*.4,r*.31,'white');
  if(Math.abs(spin)>.15){
@@ -405,9 +473,9 @@ function stroke(e){
  const px=bat.x,py=bat.y;
  if(x===px&&y===py)return;
  const history=drag.samples;
- while(history.length>1&&history[1].t<e.timeStamp-110)history.shift();
+ while(history.length>1&&history[1].t<e.timeStamp-155)history.shift();
  if(e.timeStamp-history[history.length-1].t>160)history.splice(0,history.length,{x:px,y:py,t:e.timeStamp-32});
- const first=history[0],mid=history[Math.floor(history.length/2)];
+ const first=history[0];
  const dt=Math.max(.012,(e.timeStamp-first.t)/1000);
  // Emphasize the final 45 ms for accelerating flicks while retaining the
  // longer trace for spin and minimum stroke length.
@@ -417,7 +485,13 @@ function stroke(e){
  const vx=.72*(x-tail.x)/span+.28*(x-first.x)/dt;
  const vy=.72*(y-tail.y)/span+.28*(y-first.y)/dt;
  const travel=Math.hypot(x-first.x,y-first.y),speed=Math.hypot(vx,vy);
- const curve=clamp(((mid.x-first.x)*(y-mid.y)-(mid.y-first.y)*(x-mid.x))*5/(travel*travel+.01),-1,1);
+ // Signed area of the entire pre-contact path, normalized by chord length.
+ let area=0;
+ for(let i=1;i<history.length;i++){
+   const a=history[i-1],b=history[i];
+   area+=(a.x-x)*(b.y-y)-(a.y-y)*(b.x-x)
+ }
+ const curve=clamp(3.4*area/(travel*travel+.018),-1,1);
  history.push({x,y,t:e.timeStamp});Object.assign(bat,{x,y,vx,vy});
  const recentSpeed=Math.hypot(x-tail.x,y-tail.y)/span;
  strokes.push({px,py,x,y,vx,vy,speed,recentSpeed,travel,curve,time:now});attempt()
