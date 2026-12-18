@@ -633,7 +633,7 @@ function comet(s,samples,opacity){
 function rollArt(style,human){
  if(Math.random()>=(human?.10:ai.artRate))return null;
  const id=Math.floor(Math.random()*3);
- return {id,name:techniques[style][id],color:cometColors[style][id][0],speed:[1.23,1.14,1.19][id],spin:[1.22,1.5,1.36][id]};
+ return {id,name:techniques[style][id],color:cometColors[style][id][0],speed:1.5,spin:2};
 }
 function announce(s){
  const art=s.art;
@@ -689,7 +689,7 @@ function launch(from,to,stroke){
  const art=rollArt(style,human);
  const boost=art?.spin??1;
  const side=input.side*boost;
- const top=input.top*(smash?1:boost);
+ const top=input.top*boost;
  const difficultySpin=smash?0:Math.max(Math.abs(side),Math.abs(top));
  // Drive into the open side, occasionally wrong-foot a moving player.
  const predicted=bat.x+bat.vx*.06;
@@ -698,12 +698,12 @@ function launch(from,to,stroke){
  const end=polar(base[to]+a,.94),dx=end.x-ball.x,dz=end.z-ball.z;
  const distance=Math.hypot(dx,dz);
  // Aim the initial velocity only. No endpoint constraint after launch.
- const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,top));
+ const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,input.top));
  const rallyPace=distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
  const botPace=smash?2.44+ai.attack*.54:rallyPace*(style==='快攻'?1.24:style==='推挡'?.92:style==='下旋球'?.83:1);
  const rawSpeed=human?pace:botPace;
  // Higher tiers trade speed for net clearance when they contact a low ball.
- const minFlight=1.16+Math.max(0,-top)*.28;
+ const minFlight=1.16+Math.max(0,-input.top)*.28;
  const controlled=human||smash?rawSpeed:rawSpeed-ai.control*Math.max(0,rawSpeed-distance/minFlight);
  const speed=controlled*(art?.speed??1);
  const depth=human?(smash?.84:.76+.09*power-.065*top):smash?.84:.76+.045*Math.random();
