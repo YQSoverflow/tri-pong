@@ -16,11 +16,10 @@ footer{display:flex;align-items:center;justify-content:center;width:min(86%,740p
 #pad{margin:auto;color:#effffc;background:#090f28cc;border-radius:40px;border:1px solid #b8ff6088;padding:10px 19px;font-size:14px;letter-spacing:2px}
 canvas{cursor:crosshair}
 @media(orientation:landscape) and (max-height:600px){header{top:6px;width:49%}h1{display:none}section div{padding:1px}#msg{top:17%}footer{width:89%;bottom:8%}footer{bottom:5%;left:16%;width:auto}}
-#levels{position:fixed;left:50%;top:calc(max(16px,env(safe-area-inset-top)) + 94px);transform:translateX(-50%);display:flex;background:#0c1129db;border:1px solid #ffffff36;padding:3px;border-radius:22px;white-space:nowrap}
-#levels[hidden]{display:none}
-#levels button{border:0;color:#c8d4f2;background:none;font:bold 14px Arial;padding:8px 18px;border-radius:18px;cursor:pointer}
-#levels [aria-pressed=true]{background:#baff54;color:#0b1631}
-@media(orientation:landscape){#levels{top:auto;bottom:6%;left:auto;right:3%;transform:none}#levels button{padding:7px 12px}}
+#levels{position:fixed;left:50%;top:calc(max(16px,env(safe-area-inset-top)) + 94px);transform:translateX(-50%);z-index:3}
+#level{appearance:none;background:#10142ef5;color:#c6ff73;border:1px solid #baff5499;border-radius:22px;font:bold 15px Arial;padding:9px 36px 9px 18px;text-align:center;cursor:pointer}
+#levels:after{content:'▾';position:absolute;right:15px;top:8px;color:#baff54;pointer-events:none}
+@media(orientation:landscape){#levels{top:auto;bottom:6%;left:auto;right:3%;transform:none}}
 @media(orientation:portrait) and (max-height:680px){#levels{top:105px}#msg{top:26%}}
 #combo{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);white-space:nowrap;font:italic 1000 clamp(24px,6vmin,42px) Arial,sans-serif;color:#fff8cd;text-shadow:0 3px #b6220b,0 0 12px #ff521c,0 0 25px #ff271c;pointer-events:none}
 #combo strong{color:#ffe048;font-size:1.22em}
@@ -31,7 +30,9 @@ canvas{cursor:crosshair}
 <canvas></canvas>
 <header><h1>TRI <em>PONG</em><small>三角乒乓 · 5 分制</small></h1>
 <section><div style="color:#43ecff">蓝焰<b>0</b></div><div style="color:#baff55">你<b>0</b></div><div style="color:#ff6597">赤星<b>0</b></div></section><div id="combo" role="status"></div></header>
-<nav id="levels" aria-label="AI 难度"><button>普通</button><button>高手</button><button>大师</button></nav>
+<nav id="levels"><select id="level" aria-label="AI 难度">
+<option>中国校队</option><option>中国省队</option><option>中国国家队</option><option>亚运会</option><option>奥运会</option>
+</select></nav>
 <div id="art" hidden></div><div id="msg"></div><footer><div id="pad"></div></footer>
 <script>
 'use strict';
@@ -157,21 +158,29 @@ function sector(p){
 }
 function hint(text){if(!text.startsWith('力量'))pad.style.color='';pad.textContent=text;pad.hidden=!text}
 const levels=document.querySelector('#levels');
+const level=document.querySelector('#level');
+// Calibrated against accurate returns. No rally length forces a missed shot.
 const profiles=[
- {delay:.12,jitter:.17,pace:1.18,spread:1,radius:.21,read:0,attack:.12,tempo:0,other:.31},
- {delay:.096,jitter:.13,pace:1.57,spread:.79,radius:.217,read:.45,attack:.48,tempo:.14,other:.19},
- {delay:.07,jitter:.11,pace:2.04,spread:.66,radius:.221,read:.85,attack:.78,tempo:.21,other:.09}
+ {delay:.081,jitter:.12,pace:1.98,spread:.64,radius:.219,read:.62,attack:.12,tempo:0,other:.15},
+ {delay:.071,jitter:.11,pace:2.16,spread:.60,radius:.225,read:.86,attack:.30,tempo:.06,other:.12},
+ {delay:.065,jitter:.10,pace:2.26,spread:.57,radius:.225,read:.93,attack:.47,tempo:.11,other:.09},
+ {delay:.058,jitter:.09,pace:2.39,spread:.54,radius:.228,read:.98,attack:.60,tempo:.14,other:.07},
+ {delay:.048,jitter:.085,pace:2.58,spread:.49,radius:.234,read:1,attack:.72,tempo:.16,other:.05}
 ];
 let ai;
 function difficulty(n){
- ai=profiles[n];
- [...levels.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===n)));
- try{localStorage.setItem('triPongLevel',n)}catch{}
+ ai=profiles[n];level.selectedIndex=n;
+ try{localStorage.setItem('triPongTier',n)}catch{}
 }
-let selected=1;
-try{const saved=localStorage.getItem('triPongLevel');if(saved!==null&&profiles[+saved])selected=+saved}catch{}
+let selected=2;
+try{
+ const saved=localStorage.getItem('triPongTier');
+ const legacy=localStorage.getItem('triPongLevel');
+ if(saved!==null&&profiles[+saved])selected=+saved;
+ else if(legacy!==null&&[0,1,2].includes(+legacy))selected=2*Number(legacy);
+}catch{}
 difficulty(selected);
-[...levels.children].forEach((b,i)=>b.onclick=()=>difficulty(i));
+level.onchange=()=>difficulty(level.selectedIndex);
 const techniques={
  '扣杀':['马龙爆冲','雷霆破空','赤龙贯日'],
  '侧旋球':['幻影弯刀','风神回廊','紫电蛇行'],
@@ -245,15 +254,15 @@ function launch(from,to,stroke){
  // Drive into the open side, occasionally wrong-foot a moving player.
  const predicted=bat.x+bat.vx*.06;
  const wing=Math.abs(predicted)>.12&&Math.random()<.76?-Math.sign(predicted):Math.random()<.5?-1:1;
- const a=human?stroke.angle:attack?wing*(.32+Math.random()*.26):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86);
+ const a=human?stroke.angle:attack?wing*(.20+Math.random()*.24):(Math.random()-.5)*(to===0?(chain<3?1.04:1.36):.86);
  const end=polar(base[to]+a,.94),dx=end.x-ball.x,dz=end.z-ball.z;
  const distance=Math.hypot(dx,dz);
  // Aim the initial velocity only. No endpoint constraint after launch.
  const pace=smash?3.15+power*1.36:(1.27+power*power*1.68+power*.34)*(1+.22*Math.min(0,top));
  const rallyPace=distance/(1.42+.15*Math.random()-Math.min(.20,chain*.018)-power*.15-ai.tempo-(attack?.08:0));
- const botPace=smash?2.65+ai.attack*.62:rallyPace*(style==='快攻'?1.24:style==='推挡'?.92:1);
+ const botPace=smash?2.44+ai.attack*.54:rallyPace*(style==='快攻'?1.24:style==='推挡'?.92:style==='下旋球'?.83:1);
  const speed=(human?pace:botPace)*(art?.speed??1);
- const depth=smash?.84:human?.76+.09*power-.065*top:.76+.045*Math.random();
+ const depth=human?(smash?.84:.76+.09*power-.065*top):smash?.84:.76+.045*Math.random();
  const time=clamp(distance*depth/speed,.135,1.21);
  const gravity=3.15;
  const accel=gravity+clamp(top*speed*1.44,-2.2,6);
