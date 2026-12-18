@@ -136,12 +136,13 @@ function beep(freq,len=.07){
 }
 function burst(p,col){const [x,y]=view(p);for(let j=0;j<14;j++)particles.push({x,y,a:T*j/14,t:.28,col})}
 const bat={x:.12,y:.68,tilt:-.28,vx:0,vy:0},strokes=[];
-let feedback=0,spin=0;
+let feedback=0,spin=0,pending=null;
+const smashSpeed=2.15;
 function sector(p){
  const a=Math.atan2(p.x,p.z);
  return Math.abs(a)<PI/3?0:a<0?1:2
 }
-function hint(text){pad.textContent=text;pad.hidden=!text}
+function hint(text){if(!text.startsWith('扣杀'))pad.style.color='';pad.textContent=text;pad.hidden=!text}
 const levels=document.querySelector('#levels');
 const profiles=[
  {delay:.12,jitter:.17,pace:1.18,spread:1,radius:.21,read:0,attack:.12,tempo:0,other:.31},
@@ -159,7 +160,7 @@ try{const saved=localStorage.getItem('triPongLevel');if(saved!==null&&profiles[+
 difficulty(selected);
 [...levels.children].forEach((b,i)=>b.onclick=()=>difficulty(i));
 function ready(){
- levels.hidden=false;
+ levels.hidden=false;pending=null;
  pos[1]=pos[2]=0;phase='ready';msg.textContent='';chain=0;trail=[];strokes.length=0;feedback=0;spin=0;
  ball=polar(0,.89,.26);drag=null;
  Object.assign(bat,{x:.12,y:.68,tilt:-.28,vx:0,vy:0});
@@ -198,10 +199,10 @@ function launch(from,to,stroke){
  if(smash)beep(1080,.045);
  burst(ball,smash?'#ff6a25':colors[from]);phase='play';msg.textContent='';
  if(human){
-   feedback=smash?.9:.65;
+   feedback=smash?.85:.65;pad.style.color=smash?'#ff9079':'';
    const style=smash?'扣杀！':Math.abs(side)>.45?'侧旋':top<-.35?'下旋':top>.44?'上旋':power>.68?'快攻':'推挡';
    hint(style+'  ·  '+Math.round(100*power)+'%');
- }else{feedback=0;hint('')}
+ }else if(feedback<=0){hint('')}
 }
 // Integrate drag, gravity and spin at short intervals even on a slow screen.
 function stepBall(s,dt){
@@ -231,7 +232,7 @@ function stepBall(s,dt){
  }
  if(s.bounced){
    if(s.to===0){
-     attempt();if(shot!==s)return
+     attempt();if(pending||shot!==s)return
    }
    else if(radius>=.83-.05*ai.read){
      const reach=polar(base[s.to]+pos[s.to],.94);
@@ -251,9 +252,11 @@ function point(i){
 function returnStroke(m,off,vertical){
  const up=-m.vy/m.speed,lateral=m.vx/m.speed;
  const quality=1-.20*clamp(Math.hypot(off,vertical)/.22,0,1);
- const power=clamp((1-Math.exp(-m.speed/4.7))*quality,.10,1);
+ const driveSpeed=Math.max(m.speed,m.recentSpeed||0);
  // A fast drive in either direction. A downward chop remains backspin.
- const smash=phase==='play'&&up>-.42&&m.speed*quality>=5.25;
+ const smash=phase==='play'&&up>-.55&&driveSpeed>=smashSpeed;
+ const power=smash?clamp(.61+.053*driveSpeed-(1-quality)*.32,.64,1)
+   :clamp((1-Math.exp(-m.speed/4.7))*quality,.10,1);
  const top=smash?clamp(.38+.24*up+(.2-ball.y)*3,.23,1):clamp(1.15*up+.42*vertical-.16,-1,1);
  const side=clamp(1.32*m.curve+.75*lateral+1.13*off,-1,1)*(smash?.28:1);
  // Cast a ray from the real contact point to the far rim. The outer
@@ -267,7 +270,20 @@ function returnStroke(m,off,vertical){
  const angle=(to===2?1:-1)*(bearing-T/3);
  launch(0,to,{angle,power,top,side,smash});
 }
+function finishContact(){
+ const {m,off,vertical}=pending;
+ pending=null;
+ returnStroke(m,off,vertical);
+}
 function attempt(){
+ // Keep the first contact for a few frames if the hand is still accelerating.
+ if(pending){
+   const next=strokes[strokes.length-1];
+   if(next&&next.speed>=.48&&Math.max(next.speed,next.recentSpeed)>=smashSpeed){
+     pending.m=next;finishContact()
+   }
+   return
+ }
  const serve=phase==='ready';
  if(!serve&&(phase!=='play'||shot.to!==0||!shot.bounced))return;
  const [x,y]=view(ball),bx=(x-w/2)/k,by=(y-cy)/k;
@@ -278,7 +294,9 @@ function attempt(){
    const t=clamp(((bx-m.px)*dx+(by-m.py)*dy)/(dx*dx+dy*dy||1),0,1);
    const off=bx-m.px-t*dx,vertical=by-m.py-t*dy;
    if(Math.hypot(off,vertical*.89)>(serve?.225:.213))continue;
-   returnStroke(m,off,vertical);
+   if(!serve&&drag&&Math.max(m.speed,m.recentSpeed)<smashSpeed){
+     pending={m,off,vertical,until:now+.048};
+   }else returnStroke(m,off,vertical);
    return;
  }
 }
@@ -292,6 +310,7 @@ function update(dt){
  if(phase==='point'){wait-=dt;if(wait<=0)ready();return}
  if(phase!=='play')return;
  if(feedback>0&&(feedback-=dt)<=0)hint('');
+ if(pending){if(now>=pending.until)finishContact();return}
  const s=shot,i=s.to;
  for(let j=1;j<=2;j++){
    let aim=0;
@@ -310,7 +329,7 @@ function update(dt){
    pos[j]=clamp(pos[j]+clamp(aim-pos[j],-dt*s.reach,dt*s.reach),-.76,.76)
  }
  const steps=Math.ceil(dt*180);
- for(let n=0;n<steps&&phase==='play'&&shot===s;n++)stepBall(s,dt/steps);
+ for(let n=0;n<steps&&phase==='play'&&shot===s&&!pending;n++)stepBall(s,dt/steps);
 }
 function render(dt){
  c.drawImage(sky,0,0,w,h);c.lineCap='round';c.lineJoin='round';
@@ -321,11 +340,17 @@ function render(dt){
  if(phase==='play'){
  const tint=shot.smash?'#ff6026':Math.abs(shot.side)>.36?'#d189ff':shot.top<-.26?'#58eaff':shot.top>.36?'#aaff58':'#ffdf70';
  trail.push({...ball,time:now});
- while(trail.length&&now-trail[0].time>(shot.smash?.16:.115))trail.shift();
+ while(trail.length&&now-trail[0].time>(shot.smash?.29:.115))trail.shift();
   for(let j=1;j<trail.length;j++){
    const fade=j/trail.length;
-   c.globalAlpha=.72*fade;
-   path([view(trail[j-1]),view(trail[j])],tint,f*.065*fade);
+   const line=[view(trail[j-1]),view(trail[j])];
+   if(shot.smash){
+     c.globalAlpha=.48*fade;path(line,'#ff0038',f*.145*fade);
+     c.globalAlpha=.97*fade;path(line,'#ff2114',f*.091*fade);
+     c.globalAlpha=.92*fade;path(line,'#ffcf65',f*.032*fade);
+   }else{
+     c.globalAlpha=.72*fade;path(line,tint,f*.065*fade)
+   }
  }
  c.globalAlpha=1;
  }
@@ -381,14 +406,15 @@ function stroke(e){
  const travel=Math.hypot(x-first.x,y-first.y),speed=Math.hypot(vx,vy);
  const curve=clamp(((mid.x-first.x)*(y-mid.y)-(mid.y-first.y)*(x-mid.x))*5/(travel*travel+.01),-1,1);
  history.push({x,y,t:e.timeStamp});Object.assign(bat,{x,y,vx,vy});
- strokes.push({px,py,x,y,vx,vy,speed,travel,curve,time:now});attempt()
+ const recentSpeed=Math.hypot(x-tail.x,y-tail.y)/span;
+ strokes.push({px,py,x,y,vx,vy,speed,recentSpeed,travel,curve,time:now});attempt()
 }
 canvas.onpointermove=e=>{
  const samples=e.getCoalescedEvents?.();
  if(samples?.length)for(const sample of samples)stroke(sample);else stroke(e)
 };
-canvas.onpointerup=e=>{if(drag?.id===e.pointerId){stroke(e);drag=null}};
-canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+canvas.onpointerup=e=>{if(drag?.id===e.pointerId){stroke(e);if(pending)finishContact();drag=null}};
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId){if(pending)finishContact();drag=null}};
 oncontextmenu=e=>e.preventDefault();
 let last=performance.now();
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;update(dt);render(dt);requestAnimationFrame(frame)}
